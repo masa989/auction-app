@@ -210,6 +210,7 @@ export type Database = {
     };
     Functions: {
       close_ended_items: { Args: Record<PropertyKey, never>; Returns: number };
+      server_now: { Args: Record<PropertyKey, never>; Returns: string };
       place_bid: {
         Args: { p_amount: number; p_item_id: string };
         Returns: {

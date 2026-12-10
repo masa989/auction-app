@@ -12,9 +12,19 @@ export async function AuthButton() {
 
   if (!user) {
     return (
-      <Button asChild variant="outline" size="sm">
-        <Link href="/login">ログイン</Link>
-      </Button>
+      <div className="flex items-center gap-1">
+        <Button asChild variant="ghost" size="sm">
+          <Link href="/login">ログイン</Link>
+        </Button>
+        <Button
+          asChild
+          variant="outline"
+          size="sm"
+          className="hidden sm:inline-flex"
+        >
+          <Link href="/login?mode=signup">新規登録</Link>
+        </Button>
+      </div>
     );
   }
 
@@ -25,10 +35,12 @@ export async function AuthButton() {
     .single();
 
   return (
-    <div className="flex items-center gap-3">
-      <span className="text-sm">{profile?.display_name ?? "ユーザー"}さん</span>
+    <div className="flex items-center gap-1">
+      <span className="hidden max-w-32 truncate text-sm sm:inline">
+        {profile?.display_name ?? "ユーザー"}さん
+      </span>
       <form action={logout}>
-        <Button type="submit" variant="outline" size="sm">
+        <Button type="submit" variant="ghost" size="sm">
           ログアウト
         </Button>
       </form>

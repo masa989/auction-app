@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import "./theme.css";
 import { SiteHeader } from "@/components/site-header";
 
 const geistSans = Geist({
@@ -27,9 +28,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="ja"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">
+      <body className="flex min-h-full flex-col bg-muted text-[#333]">
         <SiteHeader />
         <div className="flex-1">{children}</div>
+        <footer className="mt-10 border-t bg-card py-6 text-center text-xs text-muted-foreground">
+          © オークション(学習用サンプル)
+        </footer>
       </body>
     </html>
   );

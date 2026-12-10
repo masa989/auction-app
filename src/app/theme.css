@@ -1,0 +1,10 @@
+/* ヤフオク風のカラーテーマ(赤を基調)。globals.css の後に読み込んで上書きします */
+html:root {
+  --primary: #ff0033;
+  --primary-foreground: #ffffff;
+  --ring: #ff0033;
+  --accent: #fff0f3;
+  --accent-foreground: #b3001f;
+  --muted: #f4f4f4;
+  --muted-foreground: #6b6b6b;
+}

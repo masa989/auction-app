@@ -33,5 +33,20 @@ export function RemainingTime({ endAt }: { endAt: string }) {
     () => 0, // サーバー側では時刻を読まない
   );
 
-  return <span>{now === 0 ? "残り --" : formatRemaining(endAt, now)}</span>;
+  if (now === 0) return <span>残り --</span>;
+
+  const diff = new Date(endAt).getTime() - now;
+  // 終了済みは灰色、残り24時間未満は赤で目立たせる
+  const className =
+    diff <= 0
+      ? "text-muted-foreground"
+      : diff < 86_400_000
+        ? "font-bold text-primary"
+        : undefined;
+
+  return (
+    <span className={className}>
+      {formatRemaining(endAt, now)}
+    </span>
+  );
 }

@@ -1,0 +1,490 @@
+import { Suspense, type ReactNode } from "react";
+import type { Metadata } from "next";
+import Image from "next/image";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { ImageOff } from "lucide-react";
+import { DeleteItemButton } from "@/components/delete-item-button";
+import { Price } from "@/components/price";
+import { RemainingTime } from "@/components/remaining-time";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { formatDateTime, formatPrice, maskName } from "@/lib/format";
+import { toItemCardData, type ItemCardData } from "@/lib/items";
+import { createClient } from "@/lib/supabase/server";
+import { updateDisplayName } from "./actions";
+
+export const metadata: Metadata = {
+  title: "マイページ",
+};
+
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+const TABS = [
+  { value: "bidding", label: "入札中" },
+  { value: "won", label: "落札した商品" },
+  { value: "selling", label: "出品中" },
+  { value: "sold", label: "出品終了" },
+  { value: "profile", label: "設定" },
+] as const;
+
+type TabKey = (typeof TABS)[number]["value"];
+
+const LIMIT = 50;
+
+// マイページの一覧で使う列
+const MYPAGE_SELECT =
+  "id, title, current_price, bid_count, end_at, status, highest_bidder_id, winner_id, item_images(path, position)";
+
+function one(value: string | string[] | undefined) {
+  return (Array.isArray(value) ? value[0] : value) ?? "";
+}
+
+export default function MyPage({ searchParams }: { searchParams: SearchParams }) {
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-6">
+      <Suspense fallback={<div className="h-96 animate-pulse rounded-md bg-card" />}>
+        <MyPageContent searchParams={searchParams} />
+      </Suspense>
+    </div>
+  );
+}
+
+async function MyPageContent({ searchParams }: { searchParams: SearchParams }) {
+  const params = await searchParams;
+  const tab: TabKey =
+    TABS.find((t) => t.value === one(params.tab))?.value ?? "bidding";
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/login?next=/mypage");
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("display_name")
+    .eq("id", user.id)
+    .single();
+  const displayName = profile?.display_name ?? "ユーザー";
+
+  let body: ReactNode;
+  switch (tab) {
+    case "bidding":
+      body = <BiddingList userId={user.id} />;
+      break;
+    case "won":
+      body = <WonList userId={user.id} />;
+      break;
+    case "selling":
+      body = <SellingList userId={user.id} />;
+      break;
+    case "sold":
+      body = <SoldList userId={user.id} />;
+      break;
+    case "profile":
+      body = (
+        <ProfileForm
+          key={displayName}
+          displayName={displayName}
+          error={one(params.error)}
+          saved={one(params.saved) === "1"}
+        />
+      );
+      break;
+  }
+
+  return (
+    <div className="rounded-md bg-card shadow-sm">
+      <div className="border-b px-4 py-4">
+        <h1 className="border-l-4 border-primary pl-3 text-lg font-bold">
+          マイページ
+        </h1>
+        <p className="mt-1 text-sm text-muted-foreground">{displayName}さん</p>
+      </div>
+
+      <nav
+        aria-label="マイページのメニュー"
+        className="flex overflow-x-auto border-b text-sm"
+      >
+        {TABS.map((t) =>
+          t.value === tab ? (
+            <span
+              key={t.value}
+              aria-current="page"
+              className="whitespace-nowrap border-b-2 border-primary px-4 py-3 font-bold text-primary"
+            >
+              {t.label}
+            </span>
+          ) : (
+            <Link
+              key={t.value}
+              href={`/mypage?tab=${t.value}`}
+              className="whitespace-nowrap px-4 py-3 text-muted-foreground hover:text-foreground"
+            >
+              {t.label}
+            </Link>
+          ),
+        )}
+      </nav>
+
+      <div>{body}</div>
+    </div>
+  );
+}
+
+/* ---------- 共通の部品 ---------- */
+
+function Empty({ text, href, cta }: { text: string; href?: string; cta?: string }) {
+  return (
+    <div className="p-8 text-center">
+      <p className="text-sm text-muted-foreground">{text}</p>
+      {href && cta && (
+        <Button asChild size="sm" className="mt-4">
+          <Link href={href}>{cta}</Link>
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function Badge({
+  tone,
+  children,
+}: {
+  tone: "good" | "warn" | "neutral";
+  children: ReactNode;
+}) {
+  const styles = {
+    good: "bg-primary text-primary-foreground",
+    warn: "bg-amber-100 text-amber-800",
+    neutral: "bg-muted text-muted-foreground",
+  };
+  return (
+    <span
+      className={`inline-block rounded px-1.5 py-0.5 text-[11px] font-bold ${styles[tone]}`}
+    >
+      {children}
+    </span>
+  );
+}
+
+function ItemRow({
+  item,
+  actions,
+  children,
+}: {
+  item: ItemCardData;
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <li className="flex gap-3 p-3 sm:p-4">
+      <Link
+        href={`/items/${item.id}`}
+        className="relative size-20 shrink-0 overflow-hidden rounded border bg-muted sm:size-24"
+      >
+        {item.imageUrl ? (
+          <Image src={item.imageUrl} alt="" fill sizes="96px" className="object-cover" />
+        ) : (
+          <span className="flex h-full items-center justify-center text-muted-foreground">
+            <ImageOff className="size-6" />
+          </span>
+        )}
+      </Link>
+      <div className="min-w-0 flex-1 space-y-1">
+        <Link
+          href={`/items/${item.id}`}
+          className="line-clamp-2 text-sm font-medium hover:underline"
+        >
+          {item.title}
+        </Link>
+        <div className="space-y-1 text-sm">{children}</div>
+      </div>
+      {actions && (
+        <div className="flex shrink-0 flex-col items-stretch gap-2">{actions}</div>
+      )}
+    </li>
+  );
+}
+
+function LimitNote({ count }: { count: number }) {
+  if (count < LIMIT) return null;
+  return (
+    <p className="border-t px-4 py-3 text-xs text-muted-foreground">
+      新しい{LIMIT}件を表示しています。
+    </p>
+  );
+}
+
+/* ---------- 入札中 ---------- */
+
+async function BiddingList({ userId }: { userId: string }) {
+  const supabase = await createClient();
+
+  // 自分の入札を、金額が高い順に読む → 商品ごとに、最初に出てきたものが最高額
+  const { data: bids } = await supabase
+    .from("bids")
+    .select("item_id, amount")
+    .eq("bidder_id", userId)
+    .order("amount", { ascending: false })
+    .limit(300);
+
+  const myMax = new Map<string, number>();
+  for (const bid of bids ?? []) {
+    if (!myMax.has(bid.item_id)) myMax.set(bid.item_id, bid.amount);
+  }
+  const ids = [...myMax.keys()];
+
+  if (ids.length === 0) {
+    return <Empty text="入札中の商品はありません。" href="/items" cta="商品を探す" />;
+  }
+
+  const { data: items } = await supabase
+    .from("items")
+    .select(MYPAGE_SELECT)
+    .in("id", ids)
+    .eq("status", "active")
+    .order("end_at", { ascending: true });
+
+  if (!items?.length) {
+    return <Empty text="入札中の商品はありません。" href="/items" cta="商品を探す" />;
+  }
+
+  return (
+    <ul className="divide-y">
+      {items.map((row) => {
+        const isHighest = row.highest_bidder_id === userId;
+        return (
+          <ItemRow
+            key={row.id}
+            item={toItemCardData(row)}
+            actions={
+              !isHighest && (
+                <Button asChild size="sm" className="font-bold">
+                  <Link href={`/items/${row.id}`}>入札する</Link>
+                </Button>
+              )
+            }
+          >
+            <p>
+              <span className="mr-1 text-[11px] text-muted-foreground">現在</span>
+              <Price value={row.current_price} />
+            </p>
+            <p className="text-xs text-muted-foreground">
+              あなたの入札額 {formatPrice(myMax.get(row.id) ?? 0)} ・ 入札{" "}
+              {row.bid_count}件 ・ <RemainingTime endAt={row.end_at} />
+            </p>
+            <p>
+              {isHighest ? (
+                <Badge tone="good">最高額入札中</Badge>
+              ) : (
+                <Badge tone="warn">ほかの人が上回っています</Badge>
+              )}
+            </p>
+          </ItemRow>
+        );
+      })}
+    </ul>
+  );
+}
+
+/* ---------- 落札した商品 ---------- */
+
+async function WonList({ userId }: { userId: string }) {
+  const supabase = await createClient();
+  const { data: items } = await supabase
+    .from("items")
+    .select(MYPAGE_SELECT)
+    .eq("winner_id", userId)
+    .order("end_at", { ascending: false })
+    .limit(LIMIT);
+
+  if (!items?.length) {
+    return <Empty text="落札した商品はまだありません。" href="/items" cta="商品を探す" />;
+  }
+
+  return (
+    <>
+      <ul className="divide-y">
+        {items.map((row) => (
+          <ItemRow key={row.id} item={toItemCardData(row)}>
+            <p>
+              <span className="mr-1 text-[11px] text-muted-foreground">落札価格</span>
+              <Price value={row.current_price} />
+            </p>
+            <p className="text-xs text-muted-foreground">
+              終了 {formatDateTime(row.end_at)} ・ 入札 {row.bid_count}件
+            </p>
+            <p>
+              <Badge tone="good">落札</Badge>
+            </p>
+          </ItemRow>
+        ))}
+      </ul>
+      <LimitNote count={items.length} />
+    </>
+  );
+}
+
+/* ---------- 出品中 ---------- */
+
+async function SellingList({ userId }: { userId: string }) {
+  const supabase = await createClient();
+  const { data: items } = await supabase
+    .from("items")
+    .select(MYPAGE_SELECT)
+    .eq("seller_id", userId)
+    .eq("status", "active")
+    .order("end_at", { ascending: true })
+    .limit(LIMIT);
+
+  if (!items?.length) {
+    return (
+      <Empty text="出品中の商品はありません。" href="/items/new" cta="出品する" />
+    );
+  }
+
+  return (
+    <>
+      <ul className="divide-y">
+        {items.map((row) => {
+          const editable = row.bid_count === 0;
+          return (
+            <ItemRow
+              key={row.id}
+              item={toItemCardData(row)}
+              actions={
+                editable && (
+                  <>
+                    <Button asChild variant="outline" size="sm">
+                      <Link href={`/items/${row.id}/edit`}>編集</Link>
+                    </Button>
+                    <DeleteItemButton itemId={row.id} />
+                  </>
+                )
+              }
+            >
+              <p>
+                <span className="mr-1 text-[11px] text-muted-foreground">現在</span>
+                <Price value={row.current_price} />
+              </p>
+              <p className="text-xs text-muted-foreground">
+                入札 {row.bid_count}件 ・ <RemainingTime endAt={row.end_at} />
+              </p>
+              {!editable && (
+                <p className="text-xs text-muted-foreground">
+                  入札があるため、編集・削除はできません
+                </p>
+              )}
+            </ItemRow>
+          );
+        })}
+      </ul>
+      <LimitNote count={items.length} />
+    </>
+  );
+}
+
+/* ---------- 出品終了 ---------- */
+
+async function SoldList({ userId }: { userId: string }) {
+  const supabase = await createClient();
+  const { data: items } = await supabase
+    .from("items")
+    .select(MYPAGE_SELECT)
+    .eq("seller_id", userId)
+    .eq("status", "ended")
+    .order("end_at", { ascending: false })
+    .limit(LIMIT);
+
+  if (!items?.length) {
+    return <Empty text="終了した出品はまだありません。" />;
+  }
+
+  const winnerIds = [
+    ...new Set(items.map((row) => row.winner_id).filter((v): v is string => Boolean(v))),
+  ];
+  const { data: profiles } = winnerIds.length
+    ? await supabase.from("profiles").select("id, display_name").in("id", winnerIds)
+    : { data: [] };
+  const names = new Map((profiles ?? []).map((p) => [p.id, p.display_name]));
+
+  return (
+    <>
+      <ul className="divide-y">
+        {items.map((row) => (
+          <ItemRow key={row.id} item={toItemCardData(row)}>
+            {row.winner_id ? (
+              <>
+                <p>
+                  <span className="mr-1 text-[11px] text-muted-foreground">落札価格</span>
+                  <Price value={row.current_price} />
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  落札者 {maskName(names.get(row.winner_id) ?? "ユーザー")} ・ 終了{" "}
+                  {formatDateTime(row.end_at)}
+                </p>
+                <p>
+                  <Badge tone="good">落札されました</Badge>
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="text-xs text-muted-foreground">
+                  終了 {formatDateTime(row.end_at)}
+                </p>
+                <p>
+                  <Badge tone="neutral">入札なしで終了</Badge>
+                </p>
+              </>
+            )}
+          </ItemRow>
+        ))}
+      </ul>
+      <LimitNote count={items.length} />
+    </>
+  );
+}
+
+/* ---------- 設定 ---------- */
+
+function ProfileForm({
+  displayName,
+  error,
+  saved,
+}: {
+  displayName: string;
+  error: string;
+  saved: boolean;
+}) {
+  return (
+    <form action={updateDisplayName} className="max-w-sm space-y-4 p-4">
+      <div className="space-y-2">
+        <Label htmlFor="display_name">ユーザー名</Label>
+        <Input
+          id="display_name"
+          name="display_name"
+          defaultValue={displayName}
+          maxLength={30}
+          required
+        />
+        <p className="text-xs text-muted-foreground">
+          出品者として表示されます。入札者としては、先頭の1文字だけが表示されます。
+        </p>
+      </div>
+
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      {saved && <p className="text-sm text-muted-foreground">保存しました。</p>}
+
+      <Button type="submit" className="font-bold">
+        保存する
+      </Button>
+    </form>
+  );
+}

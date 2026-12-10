@@ -1,6 +1,6 @@
 // 商品カード(一覧表示)に必要な列。Supabase の select にそのまま渡す
 export const ITEM_CARD_SELECT =
-  "id, title, current_price, bid_count, end_at, item_images(path, position)";
+  "id, title, current_price, bid_count, end_at, status, item_images(path, position)";
 
 type ItemCardRow = {
   id: string;
@@ -8,6 +8,7 @@ type ItemCardRow = {
   current_price: number;
   bid_count: number;
   end_at: string;
+  status: string;
   item_images: { path: string; position: number }[];
 };
 
@@ -17,6 +18,7 @@ export type ItemCardData = {
   current_price: number;
   bid_count: number;
   end_at: string;
+  status: string;
   imageUrl: string | null;
 };
 
@@ -34,6 +36,7 @@ export function toItemCardData(row: ItemCardRow): ItemCardData {
     current_price: row.current_price,
     bid_count: row.bid_count,
     end_at: row.end_at,
+    status: row.status,
     imageUrl: first ? getItemImageUrl(first.path) : null,
   };
 }

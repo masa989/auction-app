@@ -8,13 +8,14 @@ export type CreateItemInput = {
   description: string;
   categoryId: number;
   startPrice: number;
-  days: number;
+  durationMinutes: number;
   imagePaths: string[];
 };
 
 export type CreateItemResult = { error: string } | { id: string };
 
-const ALLOWED_DAYS = [1, 3, 5, 7];
+// 開催期間(分): 5分(テスト用)、1日、3日、5日、7日
+const ALLOWED_DURATIONS = [5, 1_440, 4_320, 7_200, 10_080];
 const MAX_PRICE = 10_000_000;
 const MAX_IMAGES = 5;
 
@@ -50,7 +51,7 @@ export async function createItem(
       error: `開始価格は1〜${MAX_PRICE.toLocaleString("ja-JP")}円の整数で入力してください`,
     };
   }
-  if (!ALLOWED_DAYS.includes(input.days)) {
+  if (!ALLOWED_DURATIONS.includes(input.durationMinutes)) {
     return { error: "開催期間が正しくありません" };
   }
   if (input.imagePaths.length < 1 || input.imagePaths.length > MAX_IMAGES) {
@@ -66,7 +67,7 @@ export async function createItem(
     return { error: "画像の情報が正しくありません" };
   }
 
-  const endAt = new Date(Date.now() + input.days * 86_400_000).toISOString();
+  const endAt = new Date(Date.now() + input.durationMinutes * 60_000).toISOString();
 
   const { data: item, error } = await supabase
     .from("items")

@@ -83,7 +83,7 @@ export function ItemForm({ categories }: { categories: Category[] }) {
     const description = String(form.get("description") ?? "").trim();
     const categoryId = Number(form.get("category"));
     const startPrice = Number(form.get("start_price"));
-    const days = Number(form.get("days"));
+    const durationMinutes = Number(form.get("duration"));
 
     if (!title) return setError("商品名を入力してください");
     if (!categoryId) return setError("カテゴリを選択してください");
@@ -124,12 +124,12 @@ export function ItemForm({ categories }: { categories: Category[] }) {
         description,
         categoryId,
         startPrice,
-        days,
+        durationMinutes,
         imagePaths: uploaded,
       });
       if ("error" in result) throw new Error(result.error);
 
-      router.push("/");
+      router.push(`/items/${result.id}`);
       router.refresh();
     } catch (e) {
       // 失敗したら、アップロード済みの画像を消しておく
@@ -248,18 +248,19 @@ export function ItemForm({ categories }: { categories: Category[] }) {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="days">開催期間</Label>
+          <Label htmlFor="duration">開催期間</Label>
           <select
-            id="days"
-            name="days"
-            defaultValue="7"
+            id="duration"
+            name="duration"
+            defaultValue="10080"
             disabled={pending}
             className={`${FIELD_CLASS} h-9`}
           >
-            <option value="1">1日</option>
-            <option value="3">3日</option>
-            <option value="5">5日</option>
-            <option value="7">7日</option>
+            <option value="5">5分(テスト用)</option>
+            <option value="1440">1日</option>
+            <option value="4320">3日</option>
+            <option value="7200">5日</option>
+            <option value="10080">7日</option>
           </select>
           <p className="text-xs text-muted-foreground">
             出品した時刻から数えて終了します。
