@@ -1,8 +1,8 @@
 import { Suspense, type ReactNode } from "react";
 import type { Metadata } from "next";
-import Link from "next/link";
+import { NotificationLink } from "@/components/notification-link";
 import { redirect } from "next/navigation";
-import { Gavel, Trophy, TrendingUp, Clock } from "lucide-react";
+import { Clock, Coins, Gavel, TrendingUp, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatDateTime, formatPrice } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
@@ -40,6 +40,11 @@ function describe(type: string, title: string, amount: number | null) {
       return {
         icon: <Clock className="size-5 text-muted-foreground" />,
         text: `出品した「${title}」は、入札なしで終了しました。`,
+      };
+    case "bid":
+      return {
+        icon: <Coins className="size-5 text-primary" />,
+        text: `出品した「${title}」に、${price}の入札がありました。`,
       };
     case "outbid":
       return {
@@ -99,8 +104,10 @@ async function NotificationsContent() {
 
             return (
               <li key={row.id}>
-                <Link
+                <NotificationLink
+                  notificationId={row.id}
                   href={item ? `/items/${item.id}` : "/items"}
+                  unread={unread}
                   className={`flex gap-3 p-4 hover:bg-muted/60 ${unread ? "bg-accent/50" : ""}`}
                 >
                   <span className="mt-0.5 shrink-0">{icon}</span>
@@ -116,7 +123,7 @@ async function NotificationsContent() {
                       className="mt-2 size-2 shrink-0 rounded-full bg-primary"
                     />
                   )}
-                </Link>
+                </NotificationLink>
               </li>
             );
           })}

@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { getDurationOptions } from "@/lib/auction-config";
 import { createClient } from "@/lib/supabase/server";
 
 export type CreateItemInput = {
@@ -14,8 +15,6 @@ export type CreateItemInput = {
 
 export type CreateItemResult = { error: string } | { id: string };
 
-// 開催期間(分): 5分(テスト用)、1日、3日、5日、7日
-const ALLOWED_DURATIONS = [5, 1_440, 4_320, 7_200, 10_080];
 const MAX_PRICE = 10_000_000;
 const MAX_IMAGES = 5;
 
@@ -51,7 +50,11 @@ export async function createItem(
       error: `開始価格は1〜${MAX_PRICE.toLocaleString("ja-JP")}円の整数で入力してください`,
     };
   }
-  if (!ALLOWED_DURATIONS.includes(input.durationMinutes)) {
+  if (
+    !getDurationOptions().some(
+      (option) => option.minutes === input.durationMinutes,
+    )
+  ) {
     return { error: "開催期間が正しくありません" };
   }
   if (input.imagePaths.length < 1 || input.imagePaths.length > MAX_IMAGES) {

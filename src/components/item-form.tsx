@@ -7,6 +7,8 @@ import { createItem } from "@/app/items/new/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { getDurationOptions } from "@/lib/auction-config";
+import { compressImage } from "@/lib/compress-image";
 import { createClient } from "@/lib/supabase/client";
 
 const MAX_IMAGES = 5;
@@ -107,12 +109,14 @@ export function ItemForm({ categories }: { categories: Category[] }) {
       }
 
       // 画像は「ユーザーID/ランダムなID.拡張子」の名前で保存する
-      for (const { file } of picked) {
-        const path = `${user.id}/${crypto.randomUUID()}.${EXTENSIONS[file.type]}`;
+      for (const original of picked) {
+        // 縮小・圧縮してからアップロードする(失敗したときは元の画像を使う)
+        const image = await compressImage(original.file);
+        const path = `${user.id}/${crypto.randomUUID()}.${EXTENSIONS[image.type]}`;
         const { error: uploadError } = await supabase.storage
           .from("item-images")
-          .upload(path, file, {
-            contentType: file.type,
+          .upload(path, image, {
+            contentType: image.type,
             cacheControl: "31536000",
           });
         if (uploadError) throw new Error("画像のアップロードに失敗しました");
@@ -256,11 +260,11 @@ export function ItemForm({ categories }: { categories: Category[] }) {
             disabled={pending}
             className={`${FIELD_CLASS} h-9`}
           >
-            <option value="5">5分(テスト用)</option>
-            <option value="1440">1日</option>
-            <option value="4320">3日</option>
-            <option value="7200">5日</option>
-            <option value="10080">7日</option>
+            {getDurationOptions().map((option) => (
+              <option key={option.minutes} value={option.minutes}>
+                {option.label}
+              </option>
+            ))}
           </select>
           <p className="text-xs text-muted-foreground">
             出品した時刻から数えて終了します。
