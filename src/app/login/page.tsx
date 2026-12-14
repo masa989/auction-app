@@ -84,6 +84,17 @@ export default async function LoginPage({
               )}
             </div>
 
+            {!isSignup && (
+              <p className="text-right text-xs">
+                <Link
+                  href="/login/forgot"
+                  className="text-sky-700 hover:underline"
+                >
+                  パスワードをお忘れの方はこちら
+                </Link>
+              </p>
+            )}
+
             {error && (
               <p role="alert" className="text-sm text-destructive">
                 {error}
