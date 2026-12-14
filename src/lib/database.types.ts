@@ -185,6 +185,52 @@ export type Database = {
           },
         ];
       };
+      notifications: {
+        Row: {
+          amount: number | null;
+          created_at: string;
+          id: string;
+          item_id: string;
+          read_at: string | null;
+          type: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount?: number | null;
+          created_at?: string;
+          id?: string;
+          item_id: string;
+          read_at?: string | null;
+          type: string;
+          user_id: string;
+        };
+        Update: {
+          amount?: number | null;
+          created_at?: string;
+          id?: string;
+          item_id?: string;
+          read_at?: string | null;
+          type?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "notifications_item_id_fkey";
+            columns: ["item_id"];
+            isOneToOne: false;
+            referencedRelation: "items";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "notifications_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       profiles: {
         Row: {
           created_at: string;

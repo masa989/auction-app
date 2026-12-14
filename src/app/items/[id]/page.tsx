@@ -96,6 +96,7 @@ async function ItemDetail({ params }: { params: Promise<{ id: string }> }) {
   const isSeller = viewerId === item.seller_id;
   const isHighestBidder =
     viewerId !== null && item.highest_bidder_id === viewerId;
+  const iWon = viewerId !== null && item.winner_id === viewerId;
   const ended = item.status === "ended";
   const minBid =
     item.bid_count === 0
@@ -109,17 +110,39 @@ async function ItemDetail({ params }: { params: Promise<{ id: string }> }) {
 
   let bidPanel: ReactNode;
   if (ended) {
+    const moreHref = item.category_id
+      ? `/items?category=${item.category_id}`
+      : "/items";
     bidPanel = (
-      <div className="space-y-1 text-sm">
-        <p className="font-bold">このオークションは終了しました</p>
+      <div className="space-y-3 text-sm">
         {item.winner_id ? (
-          <p>
-            落札者: {bidderLabel(item.winner_id)} / 落札価格:{" "}
-            <Price value={item.current_price} />
-          </p>
+          <>
+            <p className="text-base font-bold">
+              {iWon
+                ? "おめでとうございます!あなたが落札しました"
+                : isSeller
+                  ? "この商品は落札されました"
+                  : "このオークションは落札されて終了しました"}
+            </p>
+            <p>
+              <span className="mr-1 text-muted-foreground">落札価格</span>
+              <Price value={item.current_price} />
+            </p>
+            <p className="text-muted-foreground">
+              落札者: {bidderLabel(item.winner_id)}
+            </p>
+          </>
         ) : (
-          <p className="text-muted-foreground">入札はありませんでした</p>
+          <>
+            <p className="text-base font-bold">入札なしで終了しました</p>
+            <p className="text-muted-foreground">
+              この商品に入札した人はいませんでした。
+            </p>
+          </>
         )}
+        <Button asChild variant="outline" size="sm">
+          <Link href={moreHref}>同じカテゴリの開催中の商品を見る</Link>
+        </Button>
       </div>
     );
   } else if (isSeller) {
@@ -186,16 +209,29 @@ async function ItemDetail({ params }: { params: Promise<{ id: string }> }) {
       </nav>
 
       <section className="rounded-md bg-card p-4 shadow-sm md:p-6">
+        {ended && (
+          <p className="mb-3 inline-block rounded bg-black/75 px-3 py-1 text-sm font-bold text-white">
+            終了したオークション
+          </p>
+        )}
         <h1 className="mb-4 text-xl font-bold leading-snug md:text-2xl">
           {item.title}
         </h1>
 
         <div className="grid gap-6 md:grid-cols-[minmax(0,420px)_1fr]">
-          <ItemGallery images={images} title={item.title} />
+          <ItemGallery images={images} title={item.title} ended={ended} />
 
           <div className="space-y-4">
             <dl className="border-t">
-              <Row label="現在価格">
+              <Row
+                label={
+                  ended
+                    ? item.winner_id
+                      ? "落札価格"
+                      : "最終価格"
+                    : "現在価格"
+                }
+              >
                 <Price value={item.current_price} size="lg" />
                 {item.bid_count === 0 && (
                   <span className="ml-2 text-xs text-muted-foreground">
@@ -204,9 +240,11 @@ async function ItemDetail({ params }: { params: Promise<{ id: string }> }) {
                 )}
               </Row>
               <Row label="入札件数">{item.bid_count}件</Row>
-              <Row label="残り時間">
-                <Countdown endAt={item.end_at} />
-              </Row>
+              {!ended && (
+                <Row label="残り時間">
+                  <Countdown endAt={item.end_at} />
+                </Row>
+              )}
               <Row label="終了日時">{formatDateTime(item.end_at)}</Row>
               <Row label="開始価格">{formatPrice(item.start_price)}</Row>
               <Row label="入札単位">{formatPrice(item.bid_increment)}</Row>
@@ -215,7 +253,15 @@ async function ItemDetail({ params }: { params: Promise<{ id: string }> }) {
               </Row>
             </dl>
 
-            <div className="rounded-md border-2 border-primary/30 bg-accent/40 p-4">
+            <div
+              className={
+                ended
+                  ? iWon
+                    ? "rounded-md border-2 border-primary bg-accent p-4"
+                    : "rounded-md border bg-muted/60 p-4"
+                  : "rounded-md border-2 border-primary/30 bg-accent/40 p-4"
+              }
+            >
               {bidPanel}
             </div>
           </div>

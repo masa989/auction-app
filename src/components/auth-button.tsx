@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Bell } from "lucide-react";
 import { logout } from "@/app/login/actions";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/server";
@@ -28,14 +29,30 @@ export async function AuthButton() {
     );
   }
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("display_name")
-    .eq("id", user.id)
-    .single();
+  const [{ data: profile }, { count }] = await Promise.all([
+    supabase.from("profiles").select("display_name").eq("id", user.id).single(),
+    // 未読のお知らせの件数(自分のぶんだけが数えられる)
+    supabase
+      .from("notifications")
+      .select("id", { count: "exact", head: true })
+      .is("read_at", null),
+  ]);
+  const unread = count ?? 0;
 
   return (
     <div className="flex items-center gap-1">
+      <Link
+        href="/notifications"
+        aria-label={unread > 0 ? `お知らせ(未読${unread}件)` : "お知らせ"}
+        className="relative rounded-md p-2 hover:bg-muted"
+      >
+        <Bell className="size-5" />
+        {unread > 0 && (
+          <span className="absolute right-0 top-0 flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold leading-4 text-primary-foreground">
+            {unread > 99 ? "99+" : unread}
+          </span>
+        )}
+      </Link>
       <span className="hidden max-w-32 truncate text-sm sm:inline">
         {profile?.display_name ?? "ユーザー"}さん
       </span>

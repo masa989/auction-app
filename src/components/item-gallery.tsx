@@ -7,9 +7,11 @@ import { ImageOff } from "lucide-react";
 export function ItemGallery({
   images,
   title,
+  ended = false,
 }: {
   images: string[];
   title: string;
+  ended?: boolean;
 }) {
   const [index, setIndex] = useState(0);
 
@@ -32,6 +34,11 @@ export function ItemGallery({
           sizes="(min-width: 768px) 420px, 100vw"
           className="object-contain"
         />
+        {ended && (
+          <span className="absolute left-0 top-0 bg-black/70 px-3 py-1 text-sm font-bold text-white">
+            終了
+          </span>
+        )}
       </div>
 
       {images.length > 1 && (
