@@ -2,7 +2,17 @@ import { Suspense, type ReactNode } from "react";
 import type { Metadata } from "next";
 import { NotificationLink } from "@/components/notification-link";
 import { redirect } from "next/navigation";
-import { Clock, Coins, Gavel, TrendingUp, Trophy } from "lucide-react";
+import {
+  Check,
+  Clock,
+  Coins,
+  Gavel,
+  MapPin,
+  MessageCircle,
+  TrendingUp,
+  Trophy,
+  Truck,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatDateTime, formatPrice } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
@@ -41,6 +51,26 @@ function describe(type: string, title: string, amount: number | null) {
         icon: <Clock className="size-5 text-muted-foreground" />,
         text: `出品した「${title}」は、入札なしで終了しました。`,
       };
+    case "trade_message":
+      return {
+        icon: <MessageCircle className="size-5 text-primary" />,
+        text: `「${title}」の取引ページに、新しいメッセージが届いています。`,
+      };
+    case "trade_address":
+      return {
+        icon: <MapPin className="size-5 text-primary" />,
+        text: `「${title}」の落札者が、配送先を入力しました。発送をお願いします。`,
+      };
+    case "trade_shipped":
+      return {
+        icon: <Truck className="size-5 text-primary" />,
+        text: `「${title}」が発送されました。届いたら、取引ページで受け取りを連絡してください。`,
+      };
+    case "trade_completed":
+      return {
+        icon: <Check className="size-5 text-primary" />,
+        text: `「${title}」の取引が完了しました。`,
+      };
     case "bid":
       return {
         icon: <Coins className="size-5 text-primary" />,
@@ -65,7 +95,7 @@ async function NotificationsContent() {
 
   const { data: rows } = await supabase
     .from("notifications")
-    .select("id, type, amount, read_at, created_at, items(id, title)")
+    .select("id, type, amount, read_at, created_at, transaction_id, items(id, title)")
     .order("created_at", { ascending: false })
     .limit(50);
 
@@ -106,7 +136,13 @@ async function NotificationsContent() {
               <li key={row.id}>
                 <NotificationLink
                   notificationId={row.id}
-                  href={item ? `/items/${item.id}` : "/items"}
+                  href={
+                    row.transaction_id
+                      ? `/transactions/${row.transaction_id}`
+                      : item
+                        ? `/items/${item.id}`
+                        : "/items"
+                  }
                   unread={unread}
                   className={`flex gap-3 p-4 hover:bg-muted/60 ${unread ? "bg-accent/50" : ""}`}
                 >

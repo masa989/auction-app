@@ -115,6 +115,7 @@ export type Database = {
           end_at: string;
           highest_bidder_id: string | null;
           id: string;
+          relisted_to: string | null;
           seller_id: string;
           start_price: number;
           status: string;
@@ -132,6 +133,7 @@ export type Database = {
           end_at: string;
           highest_bidder_id?: string | null;
           id?: string;
+          relisted_to?: string | null;
           seller_id: string;
           start_price: number;
           status?: string;
@@ -148,6 +150,7 @@ export type Database = {
           end_at?: string;
           highest_bidder_id?: string | null;
           id?: string;
+          relisted_to?: string | null;
           seller_id?: string;
           start_price?: number;
           status?: string;
@@ -183,6 +186,13 @@ export type Database = {
             referencedRelation: "profiles";
             referencedColumns: ["id"];
           },
+          {
+            foreignKeyName: "items_relisted_to_fkey";
+            columns: ["relisted_to"];
+            isOneToOne: false;
+            referencedRelation: "items";
+            referencedColumns: ["id"];
+          },
         ];
       };
       notifications: {
@@ -192,6 +202,7 @@ export type Database = {
           id: string;
           item_id: string;
           read_at: string | null;
+          transaction_id: string | null;
           type: string;
           user_id: string;
         };
@@ -202,6 +213,7 @@ export type Database = {
           id?: string;
           item_id: string;
           read_at?: string | null;
+          transaction_id?: string | null;
           type: string;
           user_id: string;
         };
@@ -211,6 +223,7 @@ export type Database = {
           id?: string;
           item_id?: string;
           read_at?: string | null;
+          transaction_id?: string | null;
           type?: string;
           user_id?: string;
         };
@@ -220,6 +233,13 @@ export type Database = {
             columns: ["item_id"];
             isOneToOne: false;
             referencedRelation: "items";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "notifications_transaction_id_fkey";
+            columns: ["transaction_id"];
+            isOneToOne: false;
+            referencedRelation: "transactions";
             referencedColumns: ["id"];
           },
           {
@@ -250,12 +270,155 @@ export type Database = {
         };
         Relationships: [];
       };
+      transaction_messages: {
+        Row: {
+          body: string;
+          created_at: string;
+          id: string;
+          kind: string;
+          sender_id: string | null;
+          transaction_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          body: string;
+          created_at?: string;
+          id?: string;
+          kind?: string;
+          sender_id?: string | null;
+          transaction_id: string;
+        };
+        Update: {
+          body?: string;
+          created_at?: string;
+          id?: string;
+          kind?: string;
+          sender_id?: string | null;
+          transaction_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "transaction_messages_sender_id_fkey";
+            columns: ["sender_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "transaction_messages_transaction_id_fkey";
+            columns: ["transaction_id"];
+            isOneToOne: false;
+            referencedRelation: "transactions";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      transactions: {
+        Row: {
+          address_provided_at: string | null;
+          buyer_id: string;
+          carrier: string | null;
+          created_at: string;
+          id: string;
+          item_id: string;
+          received_at: string | null;
+          seller_id: string;
+          ship_address: string | null;
+          ship_name: string | null;
+          ship_phone: string | null;
+          ship_postal_code: string | null;
+          shipped_at: string | null;
+          status: string;
+          tracking_number: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          address_provided_at?: string | null;
+          buyer_id: string;
+          carrier?: string | null;
+          created_at?: string;
+          id?: string;
+          item_id: string;
+          received_at?: string | null;
+          seller_id: string;
+          ship_address?: string | null;
+          ship_name?: string | null;
+          ship_phone?: string | null;
+          ship_postal_code?: string | null;
+          shipped_at?: string | null;
+          status?: string;
+          tracking_number?: string | null;
+        };
+        Update: {
+          address_provided_at?: string | null;
+          buyer_id?: string;
+          carrier?: string | null;
+          created_at?: string;
+          id?: string;
+          item_id?: string;
+          received_at?: string | null;
+          seller_id?: string;
+          ship_address?: string | null;
+          ship_name?: string | null;
+          ship_phone?: string | null;
+          ship_postal_code?: string | null;
+          shipped_at?: string | null;
+          status?: string;
+          tracking_number?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "transactions_buyer_id_fkey";
+            columns: ["buyer_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "transactions_item_id_fkey";
+            columns: ["item_id"];
+            isOneToOne: true;
+            referencedRelation: "items";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "transactions_seller_id_fkey";
+            columns: ["seller_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Views: {
       [_ in never]: never;
     };
     Functions: {
       close_ended_items: { Args: Record<PropertyKey, never>; Returns: number };
+      mark_received: { Args: { p_transaction_id: string }; Returns: undefined };
+      mark_shipped: {
+        Args: {
+          p_carrier: string;
+          p_tracking_number: string;
+          p_transaction_id: string;
+        };
+        Returns: undefined;
+      };
+      submit_shipping_address: {
+        Args: {
+          p_address: string;
+          p_name: string;
+          p_phone: string;
+          p_postal_code: string;
+          p_transaction_id: string;
+        };
+        Returns: undefined;
+      };
+      relist_item: {
+        Args: { p_item_id: string; p_minutes: number };
+        Returns: string;
+      };
       server_now: { Args: Record<PropertyKey, never>; Returns: string };
       place_bid: {
         Args: { p_amount: number; p_item_id: string };

@@ -3,36 +3,29 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 
-export type UpdateItemInput = {
-  title: string;
-  description: string;
-  categoryId: number;
-};
-
-export type UpdateItemResult = { ok: true } | { ok: false; error: string };
+export type AppendResult = { ok: true } | { ok: false; error: string };
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export async function updateItem(
+const MAX_APPEND = 1000;
+const MAX_DESCRIPTION = 5000;
+
+// 説明文に追記する。これまでの説明文は変更できない(データベース側でも制限している)
+export async function appendDescription(
   itemId: string,
-  input: UpdateItemInput,
-): Promise<UpdateItemResult> {
+  text: string,
+): Promise<AppendResult> {
   if (!UUID_PATTERN.test(itemId)) {
     return { ok: false, error: "商品が見つかりません" };
   }
 
-  const title = input.title.trim();
-  const description = input.description.trim();
-
-  if (title.length < 1 || title.length > 100) {
-    return { ok: false, error: "商品名は1〜100文字で入力してください" };
+  const addition = text.trim();
+  if (addition.length < 1) {
+    return { ok: false, error: "追記する内容を入力してください" };
   }
-  if (description.length > 5000) {
-    return { ok: false, error: "商品の説明は5000文字以内で入力してください" };
-  }
-  if (!Number.isInteger(input.categoryId) || input.categoryId < 1) {
-    return { ok: false, error: "カテゴリを選択してください" };
+  if (addition.length > MAX_APPEND) {
+    return { ok: false, error: `追記は${MAX_APPEND}文字以内で入力してください` };
   }
 
   const supabase = await createClient();
@@ -41,23 +34,48 @@ export async function updateItem(
   } = await supabase.auth.getUser();
   if (!user) return { ok: false, error: "ログインが必要です" };
 
-  // 更新できるのは「自分の商品・入札前・開催中」だけ(RLSで制限されている)。
-  // 条件に合わないと0件の更新になるので、返ってきた行の数で判定する
+  const { data: item } = await supabase
+    .from("items")
+    .select("id, description")
+    .eq("id", itemId)
+    .eq("seller_id", user.id)
+    .maybeSingle();
+
+  if (!item) return { ok: false, error: "商品が見つかりません" };
+
+  const stamp = new Date().toLocaleDateString("ja-JP", {
+    timeZone: "Asia/Tokyo",
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+  });
+  const separator = item.description ? "\n\n" : "";
+  const next = `${item.description}${separator}【追記 ${stamp}】\n${addition}`;
+
+  if (next.length > MAX_DESCRIPTION) {
+    return {
+      ok: false,
+      error: `説明文が長すぎます(全体で${MAX_DESCRIPTION}文字まで)`,
+    };
+  }
+
+  // 読み込んだ時点の説明文のままのときだけ更新する(同時に別の更新があった場合は失敗させる)。
+  // 更新できるのは「自分の商品・入札前・開催中」だけ(RLSで制限されている)
   const { data, error } = await supabase
     .from("items")
-    .update({ title, description, category_id: input.categoryId })
+    .update({ description: next })
     .eq("id", itemId)
+    .eq("description", item.description)
     .select("id");
 
   if (error || !data?.length) {
     return {
       ok: false,
-      error: "更新できませんでした。入札が入った商品や、終了した商品は編集できません",
+      error: "追記できませんでした。終了した商品には追記できません",
     };
   }
 
   revalidatePath(`/items/${itemId}`);
-  revalidatePath("/");
   revalidatePath("/mypage");
   return { ok: true };
 }

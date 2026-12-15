@@ -1,14 +1,22 @@
 import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ChevronRight } from "lucide-react";
 import { BidForm } from "@/components/bid-form";
 import { Countdown } from "@/components/countdown";
+import { ItemCard } from "@/components/item-card";
 import { ItemGallery } from "@/components/item-gallery";
 import { LiveItemUpdates } from "@/components/live-item-updates";
 import { Price } from "@/components/price";
+import { RelistButton } from "@/components/relist-button";
 import { Button } from "@/components/ui/button";
 import { formatDateTime, formatPrice, maskName } from "@/lib/format";
-import { getItemImageUrl } from "@/lib/items";
+import {
+  getItemImageUrl,
+  ITEM_CARD_SELECT,
+  toItemCardData,
+  type ItemCardData,
+} from "@/lib/items";
 import { createClient } from "@/lib/supabase/server";
 
 const UUID_PATTERN =
@@ -72,6 +80,16 @@ async function ItemDetail({ params }: { params: Promise<{ id: string }> }) {
 
   const bids = bidRows ?? [];
   const viewerId = userData.user?.id ?? null;
+
+  // 落札された商品には、出品者と落札者だけが見られる取引ページがある(本人以外には返らない)
+  const { data: trade } =
+    item.status === "ended" && item.winner_id
+      ? await supabase
+          .from("transactions")
+          .select("id")
+          .eq("item_id", id)
+          .maybeSingle()
+      : { data: null };
 
   // 表示に使う名前をまとめて取得する
   const profileIds = [
@@ -140,20 +158,37 @@ async function ItemDetail({ params }: { params: Promise<{ id: string }> }) {
             </p>
           </>
         )}
+        {trade && (
+          <Button asChild size="sm" className="font-bold">
+            <Link href={`/transactions/${trade.id}`}>取引ページへ進む</Link>
+          </Button>
+        )}
         <Button asChild variant="outline" size="sm">
           <Link href={moreHref}>同じカテゴリの開催中の商品を見る</Link>
         </Button>
+        {isSeller &&
+          !item.winner_id &&
+          (item.relisted_to ? (
+            <p>
+              <Link
+                href={`/items/${item.relisted_to}`}
+                className="text-sky-700 hover:underline"
+              >
+                再出品された商品を見る
+              </Link>
+            </p>
+          ) : (
+            <RelistButton itemId={item.id} />
+          ))}
       </div>
     );
   } else if (isSeller) {
     bidPanel = (
       <div className="space-y-3 text-sm">
         <p>あなたが出品した商品です。自分の商品には入札できません。</p>
-        {item.bid_count === 0 && (
-          <Button asChild variant="outline" size="sm">
-            <Link href={`/items/${item.id}/edit`}>この商品を編集する</Link>
-          </Button>
-        )}
+        <Button asChild variant="outline" size="sm">
+          <Link href={`/items/${item.id}/edit`}>説明文を追記する</Link>
+        </Button>
       </div>
     );
   } else if (!viewerId) {
@@ -277,13 +312,14 @@ async function ItemDetail({ params }: { params: Promise<{ id: string }> }) {
         </p>
       </section>
 
-      <section className="rounded-md bg-card shadow-sm">
-        <h2 className="border-b px-4 py-3 text-lg font-bold">
+      <details className="group rounded-md bg-card shadow-sm">
+        <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-lg font-bold [&::-webkit-details-marker]:hidden">
           <span className="border-l-4 border-primary pl-3">
             入札履歴({item.bid_count}件)
           </span>
-        </h2>
-        <div className="p-4">
+          <ChevronRight className="size-5 text-muted-foreground transition-transform group-open:rotate-90" />
+        </summary>
+        <div className="border-t p-4">
           {bids.length === 0 ? (
             <p className="text-sm text-muted-foreground">まだ入札はありません。</p>
           ) : (
@@ -320,7 +356,66 @@ async function ItemDetail({ params }: { params: Promise<{ id: string }> }) {
             </div>
           )}
         </div>
-      </section>
+      </details>
+
+      <Suspense
+        fallback={<div className="h-64 animate-pulse rounded-md bg-card" />}
+      >
+        <RelatedItems itemId={item.id} categoryId={item.category_id} />
+      </Suspense>
     </div>
+  );
+}
+
+// 関連商品: 同じカテゴリの開催中の商品(終了が近い順)。足りなければ新着で補う
+async function RelatedItems({
+  itemId,
+  categoryId,
+}: {
+  itemId: string;
+  categoryId: number | null;
+}) {
+  const supabase = await createClient();
+  const LIMIT = 4;
+
+  let related: ItemCardData[] = [];
+
+  if (categoryId !== null) {
+    const { data } = await supabase
+      .from("items")
+      .select(ITEM_CARD_SELECT)
+      .eq("status", "active")
+      .eq("category_id", categoryId)
+      .neq("id", itemId)
+      .order("end_at", { ascending: true })
+      .limit(LIMIT);
+    related = (data ?? []).map((row) => toItemCardData(row));
+  }
+
+  if (related.length < LIMIT) {
+    const excluded = [itemId, ...related.map((item) => item.id)];
+    const { data } = await supabase
+      .from("items")
+      .select(ITEM_CARD_SELECT)
+      .eq("status", "active")
+      .not("id", "in", `(${excluded.join(",")})`)
+      .order("created_at", { ascending: false })
+      .limit(LIMIT - related.length);
+    related = [...related, ...(data ?? []).map((row) => toItemCardData(row))];
+  }
+
+  if (related.length === 0) return null;
+
+  return (
+    <section className="rounded-md bg-card shadow-sm">
+      <h2 className="border-b px-4 py-3 text-lg font-bold">
+        <span className="border-l-4 border-primary pl-3">関連商品</span>
+      </h2>
+      <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-4">
+        {related.map((item) => (
+          <ItemCard key={item.id} item={item} />
+        ))}
+      </div>
+    </section>
   );
 }

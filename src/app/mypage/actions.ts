@@ -48,10 +48,20 @@ export async function deleteItem(itemId: string): Promise<DeleteItemResult> {
     };
   }
 
-  // 商品を消せたら、画像のファイルも消す
+  // 商品を消せたら、画像のファイルも消す。
+  // ただし、再出品した商品と共有している画像は、ほかの商品が使っているので残す
   const paths = item.item_images.map((image) => image.path);
   if (paths.length > 0) {
-    await supabase.storage.from("item-images").remove(paths);
+    const { data: stillUsed } = await supabase
+      .from("item_images")
+      .select("path")
+      .in("path", paths);
+    const used = new Set((stillUsed ?? []).map((row) => row.path));
+    const removable = paths.filter((path) => !used.has(path));
+
+    if (removable.length > 0) {
+      await supabase.storage.from("item-images").remove(removable);
+    }
   }
 
   revalidatePath("/mypage");

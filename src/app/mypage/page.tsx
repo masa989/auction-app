@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { ImageOff } from "lucide-react";
 import { DeleteItemButton } from "@/components/delete-item-button";
 import { Price } from "@/components/price";
+import { RelistButton } from "@/components/relist-button";
 import { RemainingTime } from "@/components/remaining-time";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,6 +27,7 @@ const TABS = [
   { value: "won", label: "落札した商品" },
   { value: "selling", label: "出品中" },
   { value: "sold", label: "出品終了" },
+  { value: "trades", label: "取引" },
   { value: "profile", label: "設定" },
 ] as const;
 
@@ -35,7 +37,7 @@ const LIMIT = 50;
 
 // マイページの一覧で使う列
 const MYPAGE_SELECT =
-  "id, title, current_price, bid_count, end_at, status, highest_bidder_id, winner_id, item_images(path, position)";
+  "id, title, current_price, bid_count, end_at, status, highest_bidder_id, winner_id, relisted_to, item_images(path, position)";
 
 function one(value: string | string[] | undefined) {
   return (Array.isArray(value) ? value[0] : value) ?? "";
@@ -82,6 +84,9 @@ async function MyPageContent({ searchParams }: { searchParams: SearchParams }) {
       break;
     case "sold":
       body = <SoldList userId={user.id} />;
+      break;
+    case "trades":
+      body = <TradesList userId={user.id} />;
       break;
     case "profile":
       body = (
@@ -356,14 +361,12 @@ async function SellingList({ userId }: { userId: string }) {
               key={row.id}
               item={toItemCardData(row)}
               actions={
-                editable && (
-                  <>
-                    <Button asChild variant="outline" size="sm">
-                      <Link href={`/items/${row.id}/edit`}>編集</Link>
-                    </Button>
-                    <DeleteItemButton itemId={row.id} />
-                  </>
-                )
+                <>
+                  <Button asChild variant="outline" size="sm">
+                    <Link href={`/items/${row.id}/edit`}>追記</Link>
+                  </Button>
+                  {editable && <DeleteItemButton itemId={row.id} />}
+                </>
               }
             >
               <p>
@@ -375,7 +378,7 @@ async function SellingList({ userId }: { userId: string }) {
               </p>
               {!editable && (
                 <p className="text-xs text-muted-foreground">
-                  入札があるため、編集・削除はできません
+                  入札があるため、削除はできません(説明文の追記はできます)
                 </p>
               )}
             </ItemRow>
@@ -415,7 +418,20 @@ async function SoldList({ userId }: { userId: string }) {
     <>
       <ul className="divide-y">
         {items.map((row) => (
-          <ItemRow key={row.id} item={toItemCardData(row)}>
+          <ItemRow
+            key={row.id}
+            item={toItemCardData(row)}
+            actions={
+              !row.winner_id &&
+              (row.relisted_to ? (
+                <Button asChild variant="outline" size="sm">
+                  <Link href={`/items/${row.relisted_to}`}>再出品を見る</Link>
+                </Button>
+              ) : (
+                <RelistButton itemId={row.id} />
+              ))
+            }
+          >
             {row.winner_id ? (
               <>
                 <p>
@@ -437,6 +453,11 @@ async function SoldList({ userId }: { userId: string }) {
                 </p>
                 <p>
                   <Badge tone="neutral">入札なしで終了</Badge>
+                  {row.relisted_to && (
+                    <span className="ml-1">
+                      <Badge tone="good">再出品済み</Badge>
+                    </span>
+                  )}
                 </p>
               </>
             )}
@@ -444,6 +465,92 @@ async function SoldList({ userId }: { userId: string }) {
         ))}
       </ul>
       <LimitNote count={items.length} />
+    </>
+  );
+}
+
+/* ---------- 取引 ---------- */
+
+function tradeHint(status: string, isSeller: boolean) {
+  switch (status) {
+    case "awaiting_address":
+      return isSeller
+        ? { text: "落札者の配送先の入力待ちです", needsAction: false }
+        : { text: "配送先の入力をお願いします", needsAction: true };
+    case "awaiting_shipment":
+      return isSeller
+        ? { text: "発送をお願いします", needsAction: true }
+        : { text: "出品者の発送待ちです", needsAction: false };
+    case "shipped":
+      return isSeller
+        ? { text: "落札者の受け取り連絡待ちです", needsAction: false }
+        : { text: "届いたら、受け取りを連絡してください", needsAction: true };
+    default:
+      return { text: "取引が完了しました", needsAction: false };
+  }
+}
+
+async function TradesList({ userId }: { userId: string }) {
+  const supabase = await createClient();
+
+  // 自分が出品者か落札者の取引だけが返ってくる(RLS)
+  const { data: trades } = await supabase
+    .from("transactions")
+    .select(
+      "id, status, seller_id, created_at, items(id, title, current_price, bid_count, end_at, status, item_images(path, position))",
+    )
+    .order("created_at", { ascending: false })
+    .limit(LIMIT);
+
+  if (!trades?.length) {
+    return (
+      <Empty text="取引中の商品はまだありません。落札したときや、出品した商品が落札されたときに、ここに表示されます。" />
+    );
+  }
+
+  return (
+    <>
+      <ul className="divide-y">
+        {trades.map((trade) => {
+          if (!trade.items) return null;
+          const isSeller = trade.seller_id === userId;
+          const hint = tradeHint(trade.status, isSeller);
+
+          return (
+            <ItemRow
+              key={trade.id}
+              item={toItemCardData(trade.items)}
+              actions={
+                <Button asChild size="sm" className="font-bold">
+                  <Link href={`/transactions/${trade.id}`}>取引ページへ</Link>
+                </Button>
+              }
+            >
+              <p>
+                <span className="mr-1 text-[11px] text-muted-foreground">
+                  {trade.status === "completed" ? "取引価格" : "落札価格"}
+                </span>
+                <Price value={trade.items.current_price} />
+              </p>
+              <p className="text-xs text-muted-foreground">{hint.text}</p>
+              <p>
+                <Badge tone="neutral">{isSeller ? "あなたは出品者" : "あなたは落札者"}</Badge>
+                {hint.needsAction && (
+                  <span className="ml-1">
+                    <Badge tone="warn">あなたの対応待ち</Badge>
+                  </span>
+                )}
+                {trade.status === "completed" && (
+                  <span className="ml-1">
+                    <Badge tone="good">取引完了</Badge>
+                  </span>
+                )}
+              </p>
+            </ItemRow>
+          );
+        })}
+      </ul>
+      <LimitNote count={trades.length} />
     </>
   );
 }
