@@ -270,6 +270,59 @@ export type Database = {
         };
         Relationships: [];
       };
+      ratings: {
+        Row: {
+          comment: string;
+          created_at: string;
+          id: string;
+          ratee_id: string;
+          rater_id: string;
+          rating: string;
+          transaction_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          comment?: string;
+          created_at?: string;
+          id?: string;
+          ratee_id: string;
+          rater_id: string;
+          rating: string;
+          transaction_id: string;
+        };
+        Update: {
+          comment?: string;
+          created_at?: string;
+          id?: string;
+          ratee_id?: string;
+          rater_id?: string;
+          rating?: string;
+          transaction_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ratings_ratee_id_fkey";
+            columns: ["ratee_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ratings_rater_id_fkey";
+            columns: ["rater_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ratings_transaction_id_fkey";
+            columns: ["transaction_id"];
+            isOneToOne: false;
+            referencedRelation: "transactions";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       transaction_messages: {
         Row: {
           body: string;
@@ -316,6 +369,9 @@ export type Database = {
       transactions: {
         Row: {
           address_provided_at: string | null;
+          cancel_reason: string | null;
+          cancelled_at: string | null;
+          cancelled_by: string | null;
           buyer_id: string;
           carrier: string | null;
           created_at: string;
@@ -334,6 +390,9 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           address_provided_at?: string | null;
+          cancel_reason?: string | null;
+          cancelled_at?: string | null;
+          cancelled_by?: string | null;
           buyer_id: string;
           carrier?: string | null;
           created_at?: string;
@@ -351,6 +410,9 @@ export type Database = {
         };
         Update: {
           address_provided_at?: string | null;
+          cancel_reason?: string | null;
+          cancelled_at?: string | null;
+          cancelled_by?: string | null;
           buyer_id?: string;
           carrier?: string | null;
           created_at?: string;
@@ -367,6 +429,13 @@ export type Database = {
           tracking_number?: string | null;
         };
         Relationships: [
+          {
+            foreignKeyName: "transactions_cancelled_by_fkey";
+            columns: ["cancelled_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
           {
             foreignKeyName: "transactions_buyer_id_fkey";
             columns: ["buyer_id"];
@@ -396,6 +465,18 @@ export type Database = {
     };
     Functions: {
       close_ended_items: { Args: Record<PropertyKey, never>; Returns: number };
+      cancel_transaction: {
+        Args: { p_reason: string; p_transaction_id: string };
+        Returns: undefined;
+      };
+      rating_summary: {
+        Args: { p_user_id: string };
+        Returns: { good: number; normal: number; bad: number }[];
+      };
+      submit_rating: {
+        Args: { p_comment: string; p_rating: string; p_transaction_id: string };
+        Returns: undefined;
+      };
       mark_received: { Args: { p_transaction_id: string }; Returns: undefined };
       mark_shipped: {
         Args: {

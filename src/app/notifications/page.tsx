@@ -3,12 +3,14 @@ import type { Metadata } from "next";
 import { NotificationLink } from "@/components/notification-link";
 import { redirect } from "next/navigation";
 import {
+  Ban,
   Check,
   Clock,
   Coins,
   Gavel,
   MapPin,
   MessageCircle,
+  Star,
   TrendingUp,
   Trophy,
   Truck,
@@ -70,6 +72,16 @@ function describe(type: string, title: string, amount: number | null) {
       return {
         icon: <Check className="size-5 text-primary" />,
         text: `「${title}」の取引が完了しました。`,
+      };
+    case "trade_cancelled":
+      return {
+        icon: <Ban className="size-5 text-destructive" />,
+        text: `「${title}」の取引がキャンセルされました。`,
+      };
+    case "trade_rated":
+      return {
+        icon: <Star className="size-5 text-primary" />,
+        text: `「${title}」の取引で、相手があなたを評価しました。`,
       };
     case "bid":
       return {

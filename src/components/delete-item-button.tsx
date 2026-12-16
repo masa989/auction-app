@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { Trash2 } from "lucide-react";
 import { deleteItem } from "@/app/mypage/actions";
 import { Button } from "@/components/ui/button";
 
@@ -31,6 +32,7 @@ export function DeleteItemButton({ itemId }: { itemId: string }) {
         size="sm"
         onClick={() => setConfirming(true)}
       >
+        <Trash2 className="size-4" />
         削除
       </Button>
     );
@@ -59,6 +61,7 @@ export function DeleteItemButton({ itemId }: { itemId: string }) {
           disabled={pending}
           onClick={run}
         >
+          <Trash2 className="size-4" />
           {pending ? "削除中..." : "削除する"}
         </Button>
       </div>

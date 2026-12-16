@@ -3,17 +3,36 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { Check, ImageOff } from "lucide-react";
+import {
+  Ban,
+  Check,
+  ImageOff,
+  MapPin,
+  MessagesSquare,
+  PackageCheck,
+  Star,
+  Trophy,
+  Truck,
+} from "lucide-react";
 import { LiveTradeUpdates } from "@/components/live-trade-updates";
 import { Price } from "@/components/price";
+import { RatingSummary } from "@/components/rating-summary";
+import { RelistButton } from "@/components/relist-button";
 import { TradeMessageForm } from "@/components/trade-message-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatDateTime } from "@/lib/format";
 import { getItemImageUrl } from "@/lib/items";
+import { RATING_OPTIONS, ratingMeta } from "@/lib/ratings";
 import { createClient } from "@/lib/supabase/server";
-import { markReceived, markShipped, submitAddress } from "./actions";
+import {
+  cancelTrade,
+  markReceived,
+  markShipped,
+  submitAddress,
+  submitRating,
+} from "./actions";
 
 export const metadata: Metadata = {
   title: "取引ページ",
@@ -25,7 +44,15 @@ const UUID_PATTERN =
 type Params = Promise<{ id: string }>;
 type SearchParams = Promise<{ error?: string }>;
 
-const STEPS = ["落札", "配送先の入力", "発送", "受け取り・完了"];
+const STEPS = [
+  { label: "落札", icon: Trophy },
+  { label: "配送先の入力", icon: MapPin },
+  { label: "発送", icon: Truck },
+  { label: "受け取り・完了", icon: PackageCheck },
+];
+
+const TEXTAREA_CLASS =
+  "border-input placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 w-full rounded-md border bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:ring-[3px]";
 
 // いま進んでいる段階(0始まり)。4 = すべて完了
 function currentStep(status: string) {
@@ -81,7 +108,9 @@ async function TradeContent({
   // 出品者と落札者の2人以外には、取引は返ってこない(RLS)
   const { data: trade } = await supabase
     .from("transactions")
-    .select("*, items(id, title, current_price, item_images(path, position))")
+    .select(
+      "*, items(id, title, current_price, relisted_to, item_images(path, position))",
+    )
     .eq("id", id)
     .maybeSingle();
 
@@ -90,7 +119,12 @@ async function TradeContent({
   const isSeller = trade.seller_id === user.id;
   const otherId = isSeller ? trade.buyer_id : trade.seller_id;
 
-  const [{ data: messageRows }, { data: other }] = await Promise.all([
+  const [
+    { data: messageRows },
+    { data: other },
+    { data: ratingRows },
+    { data: summaryRows },
+  ] = await Promise.all([
     // 新しい順に取得する(表示は、画面側で下が新しくなるように並べる)
     supabase
       .from("transaction_messages")
@@ -99,20 +133,71 @@ async function TradeContent({
       .order("created_at", { ascending: false })
       .limit(200),
     supabase.from("profiles").select("display_name").eq("id", otherId).single(),
+    supabase
+      .from("ratings")
+      .select("rater_id, rating, comment, created_at")
+      .eq("transaction_id", id),
+    supabase.rpc("rating_summary", { p_user_id: otherId }),
   ]);
 
   const messages = messageRows ?? [];
   const otherName = other?.display_name ?? "ユーザー";
+  const otherRating = summaryRows?.[0] ?? { good: 0, normal: 0, bad: 0 };
+  const myRating = ratingRows?.find((r) => r.rater_id === user.id);
+  const theirRating = ratingRows?.find((r) => r.rater_id === otherId);
+
   const item = trade.items;
   const cover = item
     ? [...item.item_images].sort((a, b) => a.position - b.position)[0]
     : undefined;
   const imageUrl = cover ? getItemImageUrl(cover.path) : null;
+
+  const cancelled = trade.status === "cancelled";
+  const canCancel =
+    trade.status === "awaiting_address" || trade.status === "awaiting_shipment";
+  const canRate = trade.status === "completed" || cancelled;
   const step = currentStep(trade.status);
 
   // 取引の進み具合に合わせた、操作の欄
   let panel: ReactNode;
-  if (trade.status === "awaiting_address") {
+  if (cancelled) {
+    panel = (
+      <div className="space-y-4">
+        <p className="flex items-center gap-2 font-bold text-destructive">
+          <Ban className="size-5" />
+          この取引はキャンセルされました
+        </p>
+        <dl className="border-t">
+          <Field label="キャンセルした人">
+            {trade.cancelled_by === trade.seller_id ? "出品者" : "落札者"}
+          </Field>
+          <Field label="理由">{trade.cancel_reason}</Field>
+          <Field label="日時">
+            {trade.cancelled_at ? formatDateTime(trade.cancelled_at) : ""}
+          </Field>
+        </dl>
+        {isSeller && item && (
+          <div className="space-y-2 rounded bg-muted p-3">
+            {item.relisted_to ? (
+              <Link
+                href={`/items/${item.relisted_to}`}
+                className="text-sm text-sky-700 hover:underline"
+              >
+                再出品された商品を見る
+              </Link>
+            ) : (
+              <>
+                <p className="text-sm text-muted-foreground">
+                  この商品は、同じ内容で再出品できます。
+                </p>
+                <RelistButton itemId={item.id} />
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  } else if (trade.status === "awaiting_address") {
     panel = isSeller ? (
       <Waiting>
         落札者の配送先の入力を待っています。メッセージで、連絡を取ることもできます。
@@ -158,16 +243,23 @@ async function TradeContent({
               商品が届いて、内容を確認できたら、受け取りを連絡してください。連絡すると、取引が完了します。
             </p>
             <Button type="submit" className="font-bold">
+              <PackageCheck />
               商品を受け取りました
             </Button>
           </form>
         )}
+        <p className="text-xs text-muted-foreground">
+          発送後は、この画面からキャンセルできません。問題がある場合は、メッセージで相談してください。
+        </p>
       </div>
     );
   } else {
     panel = (
       <div className="space-y-4">
-        <p className="font-bold text-primary">取引が完了しました</p>
+        <p className="flex items-center gap-2 font-bold text-primary">
+          <Check className="size-5" />
+          取引が完了しました
+        </p>
         <ShipInfo trade={trade} />
         {trade.received_at && (
           <p className="text-sm text-muted-foreground">
@@ -219,48 +311,57 @@ async function TradeContent({
                 <Price value={item.current_price} />
               </p>
             )}
-            <p className="text-sm text-muted-foreground">
-              あなたは{isSeller ? "出品者" : "落札者"}です。取引相手:{" "}
-              {otherName}({isSeller ? "落札者" : "出品者"})
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+              <span>あなたは{isSeller ? "出品者" : "落札者"}です。取引相手:</span>
+              <Link
+                href={`/users/${otherId}`}
+                className="text-sky-700 hover:underline"
+              >
+                {otherName}
+              </Link>
+              <span>({isSeller ? "落札者" : "出品者"})</span>
+              <RatingSummary {...otherRating} />
             </p>
           </div>
         </div>
 
-        <ol className="flex items-start gap-2 text-xs sm:text-sm">
-          {STEPS.map((label, index) => {
-            const done = index < step;
-            const active = index === step;
-            return (
-              <li
-                key={label}
-                className="flex flex-1 flex-col items-center gap-1 text-center"
-              >
-                <span
-                  className={`flex size-7 items-center justify-center rounded-full text-xs font-bold ${
-                    done
-                      ? "bg-primary text-primary-foreground"
-                      : active
-                        ? "border-2 border-primary text-primary"
-                        : "border text-muted-foreground"
-                  }`}
+        {!cancelled && (
+          <ol className="flex items-start gap-2 text-xs sm:text-sm">
+            {STEPS.map(({ label, icon: Icon }, index) => {
+              const done = index < step;
+              const active = index === step;
+              return (
+                <li
+                  key={label}
+                  className="flex flex-1 flex-col items-center gap-1 text-center"
                 >
-                  {done ? <Check className="size-4" /> : index + 1}
-                </span>
-                <span
-                  className={
-                    active
-                      ? "font-bold text-primary"
-                      : done
-                        ? ""
-                        : "text-muted-foreground"
-                  }
-                >
-                  {label}
-                </span>
-              </li>
-            );
-          })}
-        </ol>
+                  <span
+                    className={`flex size-8 items-center justify-center rounded-full ${
+                      done
+                        ? "bg-primary text-primary-foreground"
+                        : active
+                          ? "border-2 border-primary text-primary"
+                          : "border text-muted-foreground"
+                    }`}
+                  >
+                    {done ? <Check className="size-4" /> : <Icon className="size-4" />}
+                  </span>
+                  <span
+                    className={
+                      active
+                        ? "font-bold text-primary"
+                        : done
+                          ? ""
+                          : "text-muted-foreground"
+                    }
+                  >
+                    {label}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        )}
       </section>
 
       {error && (
@@ -273,16 +374,69 @@ async function TradeContent({
       )}
 
       <section className="rounded-md bg-card shadow-sm">
-        <h2 className="border-b px-4 py-3 text-lg font-bold">
-          <span className="border-l-4 border-primary pl-3">発送のやり取り</span>
-        </h2>
-        <div className="p-4 md:p-6">{panel}</div>
+        <SectionTitle icon={<Truck className="size-5" />}>発送のやり取り</SectionTitle>
+        <div className="space-y-5 p-4 md:p-6">
+          {panel}
+
+          {canCancel && (
+            <details className="rounded-md border">
+              <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium text-destructive [&::-webkit-details-marker]:hidden">
+                <Ban className="size-4" />
+                この取引をキャンセルする
+              </summary>
+              <form action={cancelTrade} className="space-y-3 border-t p-4">
+                <input type="hidden" name="transaction_id" value={trade.id} />
+                <p className="text-xs text-muted-foreground">
+                  キャンセルすると、取引は元に戻せません。相手にお知らせが届きます。
+                  {isSeller && "キャンセルした商品は、あとから再出品できます。"}
+                </p>
+                <div className="space-y-2">
+                  <Label htmlFor="reason">キャンセルの理由</Label>
+                  <textarea
+                    id="reason"
+                    name="reason"
+                    rows={3}
+                    maxLength={300}
+                    required
+                    className={TEXTAREA_CLASS}
+                  />
+                </div>
+                <Button type="submit" variant="destructive">
+                  <Ban />
+                  キャンセルする
+                </Button>
+              </form>
+            </details>
+          )}
+        </div>
       </section>
 
+      {canRate && (
+        <section className="rounded-md bg-card shadow-sm">
+          <SectionTitle icon={<Star className="size-5" />}>取引の評価</SectionTitle>
+          <div className="space-y-5 p-4 md:p-6">
+            <div>
+              <h3 className="mb-2 text-sm font-bold">あなたから{otherName}さんへの評価</h3>
+              {myRating ? (
+                <RatingCard rating={myRating} />
+              ) : (
+                <RatingForm tradeId={trade.id} />
+              )}
+            </div>
+            <div>
+              <h3 className="mb-2 text-sm font-bold">{otherName}さんからあなたへの評価</h3>
+              {theirRating ? (
+                <RatingCard rating={theirRating} />
+              ) : (
+                <Waiting>まだ評価は届いていません。</Waiting>
+              )}
+            </div>
+          </div>
+        </section>
+      )}
+
       <section className="rounded-md bg-card shadow-sm">
-        <h2 className="border-b px-4 py-3 text-lg font-bold">
-          <span className="border-l-4 border-primary pl-3">メッセージ</span>
-        </h2>
+        <SectionTitle icon={<MessagesSquare className="size-5" />}>メッセージ</SectionTitle>
         <div className="space-y-4 p-4 md:p-6">
           {/* 新しい順に並んだデータを、下が新しくなるように表示する */}
           <div className="flex max-h-[32rem] flex-col-reverse gap-3 overflow-y-auto">
@@ -343,6 +497,23 @@ type TradeRow = {
   shipped_at: string | null;
 };
 
+function SectionTitle({
+  icon,
+  children,
+}: {
+  icon: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <h2 className="border-b px-4 py-3 text-lg font-bold">
+      <span className="flex items-center gap-2 border-l-4 border-primary pl-3">
+        {icon}
+        {children}
+      </span>
+    </h2>
+  );
+}
+
 function Waiting({ children }: { children: ReactNode }) {
   return (
     <p className="rounded bg-muted p-3 text-sm text-muted-foreground">
@@ -364,7 +535,10 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 function AddressBlock({ trade }: { trade: TradeRow }) {
   return (
     <div>
-      <h3 className="mb-1 text-sm font-bold">落札者の配送先</h3>
+      <h3 className="mb-1 flex items-center gap-1.5 text-sm font-bold">
+        <MapPin className="size-4" />
+        落札者の配送先
+      </h3>
       <dl className="border-t">
         <Field label="お名前">{trade.ship_name}</Field>
         <Field label="郵便番号">{trade.ship_postal_code}</Field>
@@ -378,7 +552,10 @@ function AddressBlock({ trade }: { trade: TradeRow }) {
 function ShipInfo({ trade }: { trade: TradeRow }) {
   return (
     <div>
-      <h3 className="mb-1 text-sm font-bold">発送の情報</h3>
+      <h3 className="mb-1 flex items-center gap-1.5 text-sm font-bold">
+        <Truck className="size-4" />
+        発送の情報
+      </h3>
       <dl className="border-t">
         <Field label="配送業者">{trade.carrier}</Field>
         <Field label="追跡番号">{trade.tracking_number ?? "なし"}</Field>
@@ -453,6 +630,7 @@ function AddressForm({
       </div>
 
       <Button type="submit" className="font-bold">
+        <MapPin />
         {label}
       </Button>
     </form>
@@ -464,7 +642,10 @@ function ShipForm({ tradeId }: { tradeId: string }) {
   return (
     <form action={markShipped} className="space-y-4">
       <input type="hidden" name="transaction_id" value={tradeId} />
-      <h3 className="text-sm font-bold">発送の連絡</h3>
+      <h3 className="flex items-center gap-1.5 text-sm font-bold">
+        <Truck className="size-4" />
+        発送の連絡
+      </h3>
       <p className="text-sm text-muted-foreground">
         商品を発送したら、配送業者と追跡番号を入力して連絡してください。落札者にお知らせが届きます。
       </p>
@@ -496,8 +677,82 @@ function ShipForm({ tradeId }: { tradeId: string }) {
       </div>
 
       <Button type="submit" className="font-bold">
+        <Truck />
         発送したことを連絡する
       </Button>
     </form>
+  );
+}
+
+// 評価を送るフォーム(1回だけ。あとから変更できない)
+function RatingForm({ tradeId }: { tradeId: string }) {
+  return (
+    <form action={submitRating} className="space-y-4">
+      <input type="hidden" name="transaction_id" value={tradeId} />
+      <p className="text-sm text-muted-foreground">
+        取引の相手の対応を、評価してください。評価は、あとから変更できません。
+      </p>
+
+      <div className="grid grid-cols-3 gap-2">
+        {RATING_OPTIONS.map((option) => {
+          const Icon = option.icon;
+          return (
+            <label
+              key={option.value}
+              className="flex cursor-pointer flex-col items-center gap-1 rounded-md border p-3 text-center text-sm has-[:checked]:border-primary has-[:checked]:bg-accent"
+            >
+              <input
+                type="radio"
+                name="rating"
+                value={option.value}
+                required
+                className="sr-only"
+              />
+              <Icon className={`size-6 ${option.color}`} />
+              {option.label}
+            </label>
+          );
+        })}
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="comment">コメント(任意・200文字まで)</Label>
+        <textarea
+          id="comment"
+          name="comment"
+          rows={3}
+          maxLength={200}
+          className={TEXTAREA_CLASS}
+        />
+      </div>
+
+      <Button type="submit" className="font-bold">
+        <Star />
+        評価を送る
+      </Button>
+    </form>
+  );
+}
+
+function RatingCard({
+  rating,
+}: {
+  rating: { rating: string; comment: string; created_at: string };
+}) {
+  const meta = ratingMeta(rating.rating);
+  const Icon = meta.icon;
+  return (
+    <div className="flex gap-3 rounded border p-3 text-sm">
+      <Icon className={`mt-0.5 size-5 shrink-0 ${meta.color}`} />
+      <div className="min-w-0 flex-1 space-y-1">
+        <p className="font-bold">{meta.label}</p>
+        {rating.comment && (
+          <p className="whitespace-pre-wrap break-words">{rating.comment}</p>
+        )}
+        <p className="text-xs text-muted-foreground">
+          {formatDateTime(rating.created_at)}
+        </p>
+      </div>
+    </div>
   );
 }

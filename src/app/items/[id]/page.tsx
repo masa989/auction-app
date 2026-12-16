@@ -1,13 +1,28 @@
 import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronRight } from "lucide-react";
+import {
+  Ban,
+  CalendarClock,
+  ChevronRight,
+  Clock,
+  FileText,
+  Gavel,
+  Handshake,
+  History,
+  JapaneseYen,
+  Sparkles,
+  Store,
+  Tag,
+  TrendingUp,
+} from "lucide-react";
 import { BidForm } from "@/components/bid-form";
 import { Countdown } from "@/components/countdown";
 import { ItemCard } from "@/components/item-card";
 import { ItemGallery } from "@/components/item-gallery";
 import { LiveItemUpdates } from "@/components/live-item-updates";
 import { Price } from "@/components/price";
+import { RatingSummary } from "@/components/rating-summary";
 import { RelistButton } from "@/components/relist-button";
 import { Button } from "@/components/ui/button";
 import { formatDateTime, formatPrice, maskName } from "@/lib/format";
@@ -45,10 +60,21 @@ function DetailSkeleton() {
   );
 }
 
-function Row({ label, children }: { label: string; children: ReactNode }) {
+function Row({
+  label,
+  icon,
+  children,
+}: {
+  label: string;
+  icon?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <div className="flex gap-4 border-b py-2 text-sm">
-      <dt className="w-24 shrink-0 text-muted-foreground">{label}</dt>
+      <dt className="flex w-28 shrink-0 items-center gap-1.5 text-muted-foreground">
+        {icon}
+        {label}
+      </dt>
       <dd className="min-w-0 flex-1">{children}</dd>
     </div>
   );
@@ -68,7 +94,8 @@ async function ItemDetail({ params }: { params: Promise<{ id: string }> }) {
 
   if (!item) notFound();
 
-  const [{ data: bidRows }, { data: userData }] = await Promise.all([
+  const [{ data: bidRows }, { data: userData }, { data: sellerSummary }] =
+    await Promise.all([
     supabase
       .from("bids")
       .select("id, amount, created_at, bidder_id")
@@ -76,17 +103,19 @@ async function ItemDetail({ params }: { params: Promise<{ id: string }> }) {
       .order("amount", { ascending: false })
       .limit(20),
     supabase.auth.getUser(),
+    supabase.rpc("rating_summary", { p_user_id: item.seller_id }),
   ]);
 
   const bids = bidRows ?? [];
   const viewerId = userData.user?.id ?? null;
+  const sellerRating = sellerSummary?.[0] ?? { good: 0, normal: 0, bad: 0 };
 
   // 落札された商品には、出品者と落札者だけが見られる取引ページがある(本人以外には返らない)
   const { data: trade } =
     item.status === "ended" && item.winner_id
       ? await supabase
           .from("transactions")
-          .select("id")
+          .select("id, status")
           .eq("item_id", id)
           .maybeSingle()
       : { data: null };
@@ -133,6 +162,12 @@ async function ItemDetail({ params }: { params: Promise<{ id: string }> }) {
       : "/items";
     bidPanel = (
       <div className="space-y-3 text-sm">
+        {trade?.status === "cancelled" && (
+          <p className="flex items-center gap-2 font-bold text-destructive">
+            <Ban className="size-4" />
+            この取引はキャンセルされました
+          </p>
+        )}
         {item.winner_id ? (
           <>
             <p className="text-base font-bold">
@@ -159,15 +194,20 @@ async function ItemDetail({ params }: { params: Promise<{ id: string }> }) {
           </>
         )}
         {trade && (
-          <Button asChild size="sm" className="font-bold">
-            <Link href={`/transactions/${trade.id}`}>取引ページへ進む</Link>
+          <Button asChild className="h-14 w-full text-base font-bold">
+            <Link href={`/transactions/${trade.id}`}>
+              <Handshake className="size-5" />
+              {trade.status === "completed" || trade.status === "cancelled"
+                ? "取引ページを見る"
+                : "取引ページへ進む"}
+            </Link>
           </Button>
         )}
         <Button asChild variant="outline" size="sm">
           <Link href={moreHref}>同じカテゴリの開催中の商品を見る</Link>
         </Button>
         {isSeller &&
-          !item.winner_id &&
+          (!item.winner_id || trade?.status === "cancelled") &&
           (item.relisted_to ? (
             <p>
               <Link
@@ -253,12 +293,36 @@ async function ItemDetail({ params }: { params: Promise<{ id: string }> }) {
           {item.title}
         </h1>
 
+        {ended && trade && (
+          <Link
+            href={`/transactions/${trade.id}`}
+            className="mb-5 flex items-center justify-between gap-3 rounded-md border-2 border-primary bg-accent p-4 transition-colors hover:bg-accent/70"
+          >
+            <span className="flex items-center gap-3">
+              <Handshake className="size-7 shrink-0 text-primary" />
+              <span>
+                <span className="block text-base font-bold md:text-lg">
+                  {trade.status === "cancelled"
+                    ? "取引ページを見る"
+                    : trade.status === "completed"
+                      ? "取引ページを見る(評価はこちら)"
+                      : "取引ページへ進む"}
+                </span>
+                <span className="block text-xs text-muted-foreground md:text-sm">
+                  配送先の入力・発送・メッセージ・評価は、取引ページで行います
+                </span>
+              </span>
+            </span>
+            <ChevronRight className="size-6 shrink-0 text-primary" />
+          </Link>
+        )}
         <div className="grid gap-6 md:grid-cols-[minmax(0,420px)_1fr]">
           <ItemGallery images={images} title={item.title} ended={ended} />
 
           <div className="space-y-4">
             <dl className="border-t">
               <Row
+                icon={<JapaneseYen className="size-4" />}
                 label={
                   ended
                     ? item.winner_id
@@ -274,17 +338,25 @@ async function ItemDetail({ params }: { params: Promise<{ id: string }> }) {
                   </span>
                 )}
               </Row>
-              <Row label="入札件数">{item.bid_count}件</Row>
+              <Row label="入札件数" icon={<Gavel className="size-4" />}>{item.bid_count}件</Row>
               {!ended && (
-                <Row label="残り時間">
+                <Row label="残り時間" icon={<Clock className="size-4" />}>
                   <Countdown endAt={item.end_at} />
                 </Row>
               )}
-              <Row label="終了日時">{formatDateTime(item.end_at)}</Row>
-              <Row label="開始価格">{formatPrice(item.start_price)}</Row>
-              <Row label="入札単位">{formatPrice(item.bid_increment)}</Row>
-              <Row label="出品者">
-                {names.get(item.seller_id) ?? "ユーザー"}
+              <Row label="終了日時" icon={<CalendarClock className="size-4" />}>{formatDateTime(item.end_at)}</Row>
+              <Row label="開始価格" icon={<Tag className="size-4" />}>{formatPrice(item.start_price)}</Row>
+              <Row label="入札単位" icon={<TrendingUp className="size-4" />}>{formatPrice(item.bid_increment)}</Row>
+              <Row label="出品者" icon={<Store className="size-4" />}>
+                <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <Link
+                    href={`/users/${item.seller_id}`}
+                    className="text-sky-700 hover:underline"
+                  >
+                    {names.get(item.seller_id) ?? "ユーザー"}
+                  </Link>
+                  <RatingSummary {...sellerRating} />
+                </span>
               </Row>
             </dl>
 
@@ -305,7 +377,10 @@ async function ItemDetail({ params }: { params: Promise<{ id: string }> }) {
 
       <section className="rounded-md bg-card shadow-sm">
         <h2 className="border-b px-4 py-3 text-lg font-bold">
-          <span className="border-l-4 border-primary pl-3">商品の説明</span>
+          <span className="flex items-center gap-2 border-l-4 border-primary pl-3">
+            <FileText className="size-5" />
+            商品の説明
+          </span>
         </h2>
         <p className="whitespace-pre-wrap break-words p-4 text-sm leading-7">
           {item.description || "商品の説明はありません。"}
@@ -314,7 +389,8 @@ async function ItemDetail({ params }: { params: Promise<{ id: string }> }) {
 
       <details className="group rounded-md bg-card shadow-sm">
         <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-lg font-bold [&::-webkit-details-marker]:hidden">
-          <span className="border-l-4 border-primary pl-3">
+          <span className="flex items-center gap-2 border-l-4 border-primary pl-3">
+            <History className="size-5" />
             入札履歴({item.bid_count}件)
           </span>
           <ChevronRight className="size-5 text-muted-foreground transition-transform group-open:rotate-90" />
@@ -409,7 +485,10 @@ async function RelatedItems({
   return (
     <section className="rounded-md bg-card shadow-sm">
       <h2 className="border-b px-4 py-3 text-lg font-bold">
-        <span className="border-l-4 border-primary pl-3">関連商品</span>
+        <span className="flex items-center gap-2 border-l-4 border-primary pl-3">
+          <Sparkles className="size-5" />
+          関連商品
+        </span>
       </h2>
       <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-4">
         {related.map((item) => (

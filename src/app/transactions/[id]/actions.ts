@@ -147,3 +147,55 @@ export async function sendMessage(
   revalidatePath(`/transactions/${id}`);
   return { ok: true };
 }
+
+// 発送前の取引をキャンセルする(出品者・落札者のどちらでも可。理由が必要)
+export async function cancelTrade(formData: FormData) {
+  const id = transactionId(formData);
+  const reason = text(formData, "reason");
+
+  if (!reason) back(id, "キャンセルの理由を入力してください");
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("cancel_transaction", {
+    p_transaction_id: id,
+    p_reason: reason,
+  });
+
+  if (error) {
+    back(
+      id,
+      error.code === "P0001" ? error.message : "キャンセルできませんでした。もう一度お試しください",
+    );
+  }
+
+  refresh(id);
+  revalidatePath("/mypage");
+  back(id);
+}
+
+// 取引相手を評価する(完了またはキャンセルされた取引で、1回だけ)
+export async function submitRating(formData: FormData) {
+  const id = transactionId(formData);
+  const rating = text(formData, "rating");
+  const comment = text(formData, "comment");
+
+  if (!rating) back(id, "評価を選択してください");
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("submit_rating", {
+    p_transaction_id: id,
+    p_rating: rating,
+    p_comment: comment,
+  });
+
+  if (error) {
+    back(
+      id,
+      error.code === "P0001" ? error.message : "評価を送れませんでした。もう一度お試しください",
+    );
+  }
+
+  refresh(id);
+  revalidatePath("/mypage");
+  back(id);
+}

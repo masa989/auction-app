@@ -41,6 +41,16 @@ export function LiveTradeUpdates({ transactionId }: { transactionId: string }) {
         },
         refreshSoon,
       )
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "ratings",
+          filter: `transaction_id=eq.${transactionId}`,
+        },
+        refreshSoon,
+      )
       .subscribe((status) => {
         if (status === "SUBSCRIBED") {
           // 通信が切れて再接続したときは、見逃した更新を取り戻す

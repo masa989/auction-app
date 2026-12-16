@@ -2,9 +2,10 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { ArrowLeft, Check, Gavel, JapaneseYen, Plus, RefreshCw } from "lucide-react";
 import { placeBid } from "@/app/items/[id]/actions";
+import { IconInput } from "@/components/icon-input";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 const QUICK_ADDS = [0, 500, 1000];
@@ -55,6 +56,7 @@ export function BidForm({
             onClick={() => setConfirming(false)}
             disabled={pending}
           >
+            <ArrowLeft />
             戻る
           </Button>
           <Button
@@ -63,6 +65,7 @@ export function BidForm({
             onClick={submit}
             disabled={pending}
           >
+            <Check />
             {pending ? "入札しています..." : "入札を確定する"}
           </Button>
         </div>
@@ -74,7 +77,8 @@ export function BidForm({
     <div className="space-y-3">
       <div className="space-y-2">
         <Label htmlFor="bid-amount">入札金額(円)</Label>
-        <Input
+        <IconInput
+          icon={<JapaneseYen />}
           id="bid-amount"
           type="number"
           inputMode="numeric"
@@ -104,7 +108,8 @@ export function BidForm({
               setError(null);
             }}
           >
-            {add === 0 ? "最低額" : `+${add.toLocaleString("ja-JP")}円`}
+            {add > 0 && <Plus />}
+            {add === 0 ? "最低額" : `${add.toLocaleString("ja-JP")}円`}
           </Button>
         ))}
       </div>
@@ -115,8 +120,9 @@ export function BidForm({
           <button
             type="button"
             onClick={() => router.refresh()}
-            className="underline"
+            className="inline-flex items-center gap-1 underline"
           >
+            <RefreshCw className="size-3" />
             最新の状態に更新
           </button>
         </p>
@@ -124,10 +130,11 @@ export function BidForm({
 
       <Button
         type="button"
-        className="h-11 w-full text-base font-bold"
+        className="h-12 w-full text-base font-bold"
         disabled={!valid}
         onClick={() => setConfirming(true)}
       >
+        <Gavel className="size-5" />
         入札する
       </Button>
     </div>

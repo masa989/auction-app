@@ -3,7 +3,17 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ImageOff } from "lucide-react";
+import {
+  Gavel,
+  Handshake,
+  ImageOff,
+  PackageCheck,
+  Pencil,
+  Settings,
+  Store,
+  Trophy,
+  type LucideIcon,
+} from "lucide-react";
 import { DeleteItemButton } from "@/components/delete-item-button";
 import { Price } from "@/components/price";
 import { RelistButton } from "@/components/relist-button";
@@ -32,6 +42,25 @@ const TABS = [
 ] as const;
 
 type TabKey = (typeof TABS)[number]["value"];
+
+const TAB_ICONS: Record<TabKey, LucideIcon> = {
+  bidding: Gavel,
+  won: Trophy,
+  selling: Store,
+  sold: PackageCheck,
+  trades: Handshake,
+  profile: Settings,
+};
+
+function TabLabel({ value, label }: { value: TabKey; label: string }) {
+  const Icon = TAB_ICONS[value];
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <Icon className="size-4" />
+      {label}
+    </span>
+  );
+}
 
 const LIMIT = 50;
 
@@ -120,7 +149,7 @@ async function MyPageContent({ searchParams }: { searchParams: SearchParams }) {
               aria-current="page"
               className="whitespace-nowrap border-b-2 border-primary px-4 py-3 font-bold text-primary"
             >
-              {t.label}
+              <TabLabel value={t.value} label={t.label} />
             </span>
           ) : (
             <Link
@@ -128,7 +157,7 @@ async function MyPageContent({ searchParams }: { searchParams: SearchParams }) {
               href={`/mypage?tab=${t.value}`}
               className="whitespace-nowrap px-4 py-3 text-muted-foreground hover:text-foreground"
             >
-              {t.label}
+              <TabLabel value={t.value} label={t.label} />
             </Link>
           ),
         )}
@@ -268,7 +297,10 @@ async function BiddingList({ userId }: { userId: string }) {
             actions={
               !isHighest && (
                 <Button asChild size="sm" className="font-bold">
-                  <Link href={`/items/${row.id}`}>入札する</Link>
+                  <Link href={`/items/${row.id}`}>
+                    <Gavel />
+                    入札する
+                  </Link>
                 </Button>
               )
             }
@@ -363,7 +395,10 @@ async function SellingList({ userId }: { userId: string }) {
               actions={
                 <>
                   <Button asChild variant="outline" size="sm">
-                    <Link href={`/items/${row.id}/edit`}>追記</Link>
+                    <Link href={`/items/${row.id}/edit`}>
+                      <Pencil />
+                      追記
+                    </Link>
                   </Button>
                   {editable && <DeleteItemButton itemId={row.id} />}
                 </>
@@ -414,6 +449,19 @@ async function SoldList({ userId }: { userId: string }) {
     : { data: [] };
   const names = new Map((profiles ?? []).map((p) => [p.id, p.display_name]));
 
+  // 落札者がいても、取引がキャンセルされた商品は、再出品できる
+  const { data: cancelledTrades } = winnerIds.length
+    ? await supabase
+        .from("transactions")
+        .select("item_id")
+        .eq("status", "cancelled")
+        .in(
+          "item_id",
+          items.filter((row) => row.winner_id).map((row) => row.id),
+        )
+    : { data: [] };
+  const cancelledItemIds = new Set((cancelledTrades ?? []).map((t) => t.item_id));
+
   return (
     <>
       <ul className="divide-y">
@@ -422,7 +470,7 @@ async function SoldList({ userId }: { userId: string }) {
             key={row.id}
             item={toItemCardData(row)}
             actions={
-              !row.winner_id &&
+              (!row.winner_id || cancelledItemIds.has(row.id)) &&
               (row.relisted_to ? (
                 <Button asChild variant="outline" size="sm">
                   <Link href={`/items/${row.relisted_to}`}>再出品を見る</Link>
@@ -443,7 +491,16 @@ async function SoldList({ userId }: { userId: string }) {
                   {formatDateTime(row.end_at)}
                 </p>
                 <p>
-                  <Badge tone="good">落札されました</Badge>
+                  {cancelledItemIds.has(row.id) ? (
+                    <Badge tone="neutral">取引キャンセル</Badge>
+                  ) : (
+                    <Badge tone="good">落札されました</Badge>
+                  )}
+                  {row.relisted_to && (
+                    <span className="ml-1">
+                      <Badge tone="good">再出品済み</Badge>
+                    </span>
+                  )}
                 </p>
               </>
             ) : (
@@ -485,6 +542,8 @@ function tradeHint(status: string, isSeller: boolean) {
       return isSeller
         ? { text: "落札者の受け取り連絡待ちです", needsAction: false }
         : { text: "届いたら、受け取りを連絡してください", needsAction: true };
+    case "cancelled":
+      return { text: "取引はキャンセルされました", needsAction: false };
     default:
       return { text: "取引が完了しました", needsAction: false };
   }
@@ -508,13 +567,29 @@ async function TradesList({ userId }: { userId: string }) {
     );
   }
 
+  // 完了・キャンセルした取引のうち、自分がまだ評価していないものを調べる
+  const { data: myRatings } = await supabase
+    .from("ratings")
+    .select("transaction_id")
+    .eq("rater_id", userId)
+    .in(
+      "transaction_id",
+      trades.map((trade) => trade.id),
+    );
+  const rated = new Set((myRatings ?? []).map((r) => r.transaction_id));
+
   return (
     <>
       <ul className="divide-y">
         {trades.map((trade) => {
           if (!trade.items) return null;
           const isSeller = trade.seller_id === userId;
-          const hint = tradeHint(trade.status, isSeller);
+          const needsRating =
+            (trade.status === "completed" || trade.status === "cancelled") &&
+            !rated.has(trade.id);
+          const hint = needsRating
+            ? { text: "取引の評価をお願いします", needsAction: true }
+            : tradeHint(trade.status, isSeller);
 
           return (
             <ItemRow
@@ -522,7 +597,10 @@ async function TradesList({ userId }: { userId: string }) {
               item={toItemCardData(trade.items)}
               actions={
                 <Button asChild size="sm" className="font-bold">
-                  <Link href={`/transactions/${trade.id}`}>取引ページへ</Link>
+                  <Link href={`/transactions/${trade.id}`}>
+                    <Handshake />
+                    取引ページへ
+                  </Link>
                 </Button>
               }
             >
@@ -543,6 +621,11 @@ async function TradesList({ userId }: { userId: string }) {
                 {trade.status === "completed" && (
                   <span className="ml-1">
                     <Badge tone="good">取引完了</Badge>
+                  </span>
+                )}
+                {trade.status === "cancelled" && (
+                  <span className="ml-1">
+                    <Badge tone="neutral">キャンセル</Badge>
                   </span>
                 )}
               </p>

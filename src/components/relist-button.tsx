@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { RefreshCw } from "lucide-react";
 import { relistItem } from "@/app/items/[id]/actions";
 import { Button } from "@/components/ui/button";
 import { getDurationOptions } from "@/lib/auction-config";
@@ -34,6 +35,7 @@ export function RelistButton({ itemId }: { itemId: string }) {
         size="sm"
         onClick={() => setOpen(true)}
       >
+        <RefreshCw className="size-4" />
         再出品
       </Button>
     );
@@ -70,6 +72,7 @@ export function RelistButton({ itemId }: { itemId: string }) {
           戻る
         </Button>
         <Button type="button" size="sm" disabled={pending} onClick={run}>
+          <RefreshCw className="size-4" />
           {pending ? "出品中..." : "再出品する"}
         </Button>
       </div>

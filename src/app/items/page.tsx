@@ -1,6 +1,15 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Flag,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+} from "lucide-react";
 import { ItemCard } from "@/components/item-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -140,7 +149,14 @@ async function ItemsContent({ searchParams }: { searchParams: SearchParams }) {
                   aria-current="page"
                   className="border-b-2 border-primary px-4 py-3 text-sm font-bold text-primary"
                 >
-                  {tab.label}
+                  <span className="inline-flex items-center gap-1.5">
+                    {tab.value === "active" ? (
+                      <Clock className="size-4" />
+                    ) : (
+                      <Flag className="size-4" />
+                    )}
+                    {tab.label}
+                  </span>
                 </span>
               ) : (
                 <Link
@@ -148,7 +164,14 @@ async function ItemsContent({ searchParams }: { searchParams: SearchParams }) {
                   href={itemsHref(search, { status: tab.value, page: 1 })}
                   className="px-4 py-3 text-sm text-muted-foreground hover:text-foreground"
                 >
-                  {tab.label}
+                  <span className="inline-flex items-center gap-1.5">
+                    {tab.value === "active" ? (
+                      <Clock className="size-4" />
+                    ) : (
+                      <Flag className="size-4" />
+                    )}
+                    {tab.label}
+                  </span>
                 </Link>
               ),
             )}
@@ -233,7 +256,10 @@ function FilterForm({
       action="/items"
       className="space-y-4 rounded-md bg-card p-4 shadow-sm"
     >
-      <h2 className="border-l-4 border-primary pl-3 font-bold">絞り込み</h2>
+      <h2 className="flex items-center gap-2 border-l-4 border-primary pl-3 font-bold">
+        <SlidersHorizontal className="size-4" />
+        絞り込み
+      </h2>
       <input type="hidden" name="sort" value={search.sort} />
       <input type="hidden" name="status" value={search.status} />
 
@@ -291,12 +317,14 @@ function FilterForm({
       </div>
 
       <Button type="submit" className="w-full font-bold">
+        <Search className="size-4" />
         この条件で探す
       </Button>
       <Link
         href="/items"
-        className="block text-center text-sm text-sky-700 hover:underline"
+        className="flex items-center justify-center gap-1.5 text-sm text-sky-700 hover:underline"
       >
+        <RotateCcw className="size-3.5" />
         条件をクリア
       </Link>
     </form>
@@ -318,7 +346,7 @@ function Pagination({
   const pages = Array.from({ length: end - start + 1 }, (_, i) => start + i);
 
   const base =
-    "flex h-9 min-w-9 items-center justify-center rounded border px-3 text-sm";
+    "flex h-9 min-w-9 items-center justify-center gap-1 rounded border px-3 text-sm";
 
   return (
     <nav
@@ -330,6 +358,7 @@ function Pagination({
           href={itemsHref(search, { page: search.page - 1 })}
           className={`${base} bg-card hover:bg-muted`}
         >
+          <ChevronLeft className="size-4" />
           前へ
         </Link>
       )}
@@ -358,6 +387,7 @@ function Pagination({
           className={`${base} bg-card hover:bg-muted`}
         >
           次へ
+          <ChevronRight className="size-4" />
         </Link>
       )}
     </nav>

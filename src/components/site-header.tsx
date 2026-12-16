@@ -1,8 +1,9 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { Gavel, Search } from "lucide-react";
+import { Gavel, Plus, Search, UserRound } from "lucide-react";
 import { AuthButton } from "@/components/auth-button";
 import { Button } from "@/components/ui/button";
+import { categoryIcon } from "@/lib/category-icons";
 import { createClient } from "@/lib/supabase/server";
 
 export function SiteHeader() {
@@ -27,6 +28,7 @@ export function SiteHeader() {
             name="q"
             type="search"
             placeholder="キーワードから探す"
+            aria-label="キーワード"
             className="h-10 min-w-0 flex-1 rounded-l-md border-2 border-r-0 border-primary bg-white px-3 text-sm outline-none placeholder:text-muted-foreground"
           />
           <button
@@ -40,7 +42,10 @@ export function SiteHeader() {
 
         <nav className="ml-auto flex items-center gap-1">
           <Button asChild size="sm" className="font-bold">
-            <Link href="/items/new">出品する</Link>
+            <Link href="/items/new">
+              <Plus />
+              出品する
+            </Link>
           </Button>
           <Button
             asChild
@@ -48,7 +53,10 @@ export function SiteHeader() {
             size="sm"
             className="hidden sm:inline-flex"
           >
-            <Link href="/mypage">マイページ</Link>
+            <Link href="/mypage">
+              <UserRound />
+              マイページ
+            </Link>
           </Button>
           <Suspense
             fallback={<div className="h-8 w-20 animate-pulse rounded-md bg-muted" />}
@@ -79,19 +87,24 @@ async function CategoryNav() {
       <div className="mx-auto flex max-w-6xl gap-5 overflow-x-auto px-4 text-sm">
         <Link
           href="/items"
-          className="whitespace-nowrap py-2.5 font-bold hover:text-primary"
+          className="flex items-center gap-1.5 whitespace-nowrap py-2.5 font-bold hover:text-primary"
         >
+          <Gavel className="size-4" />
           すべて
         </Link>
-        {data.map((category) => (
-          <Link
-            key={category.id}
-            href={`/items?category=${category.id}`}
-            className="whitespace-nowrap py-2.5 hover:text-primary"
-          >
-            {category.name}
-          </Link>
-        ))}
+        {data.map((category) => {
+          const Icon = categoryIcon(category.name);
+          return (
+            <Link
+              key={category.id}
+              href={`/items?category=${category.id}`}
+              className="flex items-center gap-1.5 whitespace-nowrap py-2.5 hover:text-primary"
+            >
+              <Icon className="size-4" />
+              {category.name}
+            </Link>
+          );
+        })}
       </div>
     </nav>
   );

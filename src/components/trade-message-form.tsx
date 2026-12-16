@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { Send } from "lucide-react";
 import { sendMessage } from "@/app/transactions/[id]/actions";
 import { Button } from "@/components/ui/button";
 
@@ -47,6 +48,7 @@ export function TradeMessageForm({ transactionId }: { transactionId: string }) {
       <div className="flex items-center justify-between">
         <span className="text-xs text-muted-foreground">{body.length} / 2000</span>
         <Button type="submit" className="font-bold" disabled={pending || !body.trim()}>
+          <Send className="size-4" />
           {pending ? "送信しています..." : "送信する"}
         </Button>
       </div>

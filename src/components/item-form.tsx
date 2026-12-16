@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { X } from "lucide-react";
+import { Tag, X } from "lucide-react";
 import { createItem } from "@/app/items/new/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -279,6 +279,7 @@ export function ItemForm({ categories }: { categories: Category[] }) {
       )}
 
       <Button type="submit" className="w-full" disabled={pending}>
+        <Tag className="size-4" />
         {pending ? "出品しています..." : "出品する"}
       </Button>
     </form>

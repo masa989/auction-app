@@ -1,5 +1,6 @@
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
+import { Flame, Plus, Sparkles } from "lucide-react";
 import { ItemCard } from "@/components/item-card";
 import { Button } from "@/components/ui/button";
 import { ITEM_CARD_SELECT, toItemCardData } from "@/lib/items";
@@ -20,12 +21,23 @@ export default function Home() {
           </p>
         </div>
         <Button asChild className="font-bold">
-          <Link href="/items/new">出品する</Link>
+          <Link href="/items/new">
+            <Plus className="size-4" />
+            出品する
+          </Link>
         </Button>
       </div>
 
-      <ItemSection title="終了間近のオークション" sort="ending" />
-      <ItemSection title="新着のオークション" sort="new" />
+      <ItemSection
+        title="終了間近のオークション"
+        sort="ending"
+        icon={<Flame className="size-5 text-primary" />}
+      />
+      <ItemSection
+        title="新着のオークション"
+        sort="new"
+        icon={<Sparkles className="size-5 text-primary" />}
+      />
     </div>
   );
 }
@@ -33,14 +45,17 @@ export default function Home() {
 function ItemSection({
   title,
   sort,
+  icon,
 }: {
   title: string;
   sort: "ending" | "new";
+  icon: ReactNode;
 }) {
   return (
     <section className="rounded-md bg-card shadow-sm">
       <div className="flex items-center justify-between border-b px-4 py-3">
-        <h2 className="border-l-4 border-primary pl-3 text-lg font-bold">
+        <h2 className="flex items-center gap-2 border-l-4 border-primary pl-3 text-lg font-bold">
+          {icon}
           {title}
         </h2>
         <Link
@@ -98,7 +113,10 @@ async function ItemList({ sort }: { sort: "ending" | "new" }) {
           まだ出品がありません。最初の出品者になりましょう。
         </p>
         <Button asChild size="sm" className="mt-4">
-          <Link href="/items/new">出品する</Link>
+          <Link href="/items/new">
+            <Plus className="size-4" />
+            出品する
+          </Link>
         </Button>
       </div>
     );

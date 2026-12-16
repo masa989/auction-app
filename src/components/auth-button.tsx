@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Bell } from "lucide-react";
+import { Bell, LogIn, LogOut, UserPlus, UserRound } from "lucide-react";
 import { logout } from "@/app/login/actions";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/server";
@@ -15,7 +15,10 @@ export async function AuthButton() {
     return (
       <div className="flex items-center gap-1">
         <Button asChild variant="ghost" size="sm">
-          <Link href="/login">ログイン</Link>
+          <Link href="/login">
+            <LogIn />
+            ログイン
+          </Link>
         </Button>
         <Button
           asChild
@@ -23,7 +26,10 @@ export async function AuthButton() {
           size="sm"
           className="hidden sm:inline-flex"
         >
-          <Link href="/login?mode=signup">新規登録</Link>
+          <Link href="/login?mode=signup">
+            <UserPlus />
+            新規登録
+          </Link>
         </Button>
       </div>
     );
@@ -53,12 +59,18 @@ export async function AuthButton() {
           </span>
         )}
       </Link>
-      <span className="hidden max-w-32 truncate text-sm sm:inline">
-        {profile?.display_name ?? "ユーザー"}さん
-      </span>
+      <Link
+        href="/mypage"
+        className="hidden max-w-36 items-center gap-1.5 truncate rounded-md px-2 py-1.5 text-sm hover:bg-muted sm:flex"
+      >
+        <UserRound className="size-4 shrink-0" />
+        <span className="truncate">{profile?.display_name ?? "ユーザー"}さん</span>
+      </Link>
       <form action={logout}>
         <Button type="submit" variant="ghost" size="sm">
-          ログアウト
+          <LogOut />
+          <span className="hidden sm:inline">ログアウト</span>
+          <span className="sr-only sm:hidden">ログアウト</span>
         </Button>
       </form>
     </div>
