@@ -15,6 +15,96 @@ export type Database = {
   };
   public: {
     Tables: {
+      admins: {
+        Row: {
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          user_id: string;
+        };
+        Update: {
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "admins_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: true;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      announcement_seen: {
+        Row: {
+          seen_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          seen_at?: string;
+          user_id: string;
+        };
+        Update: {
+          seen_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "announcement_seen_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: true;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      announcements: {
+        Row: {
+          author_id: string | null;
+          body: string;
+          created_at: string;
+          id: string;
+          pinned: boolean;
+          published_at: string | null;
+          status: string;
+          title: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          author_id?: string | null;
+          body?: string;
+          created_at?: string;
+          id?: string;
+          pinned?: boolean;
+          published_at?: string | null;
+          status?: string;
+          title: string;
+          updated_at?: string;
+        };
+        Update: {
+          author_id?: string | null;
+          body?: string;
+          created_at?: string;
+          id?: string;
+          pinned?: boolean;
+          published_at?: string | null;
+          status?: string;
+          title?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "announcements_author_id_fkey";
+            columns: ["author_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       bids: {
         Row: {
           amount: number;
@@ -465,6 +555,15 @@ export type Database = {
     };
     Functions: {
       close_ended_items: { Args: Record<PropertyKey, never>; Returns: number };
+      is_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
+      mark_announcements_seen: {
+        Args: Record<PropertyKey, never>;
+        Returns: undefined;
+      };
+      unread_announcement_count: {
+        Args: Record<PropertyKey, never>;
+        Returns: number;
+      };
       cancel_transaction: {
         Args: { p_reason: string; p_transaction_id: string };
         Returns: undefined;

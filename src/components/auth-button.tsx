@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Bell, LogIn, LogOut, UserPlus, UserRound } from "lucide-react";
 import { logout } from "@/app/login/actions";
+import { countUnreadAnnouncements, getAnnouncementSeenAt } from "@/lib/announcement-unread";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/server";
 
@@ -36,14 +37,18 @@ export async function AuthButton() {
   }
 
   const [{ data: profile }, { count }] = await Promise.all([
-    supabase.from("profiles").select("display_name").eq("id", user.id).single(),
+    supabase.from("profiles").select("display_name, created_at").eq("id", user.id).single(),
     // 未読のお知らせの件数(自分のぶんだけが数えられる)
     supabase
       .from("notifications")
       .select("id", { count: "exact", head: true })
       .is("read_at", null),
   ]);
-  const unread = count ?? 0;
+
+  // 未読の「運営からのお知らせ」の件数(microCMS の一覧は、キャッシュされる)
+  const seenAt = await getAnnouncementSeenAt(profile?.created_at ?? null);
+  const announcementCount = await countUnreadAnnouncements(seenAt);
+  const unread = (count ?? 0) + announcementCount;
 
   return (
     <div className="flex items-center gap-1">

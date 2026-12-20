@@ -1,9 +1,10 @@
 import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
-import { Flame, Plus, Sparkles } from "lucide-react";
+import { Flame, Megaphone, Pin, Plus, Sparkles } from "lucide-react";
 import { ItemCard } from "@/components/item-card";
 import { Button } from "@/components/ui/button";
 import { ITEM_CARD_SELECT, toItemCardData } from "@/lib/items";
+import { getAnnouncements } from "@/lib/microcms";
 import { createClient } from "@/lib/supabase/server";
 
 const GRID = "grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4";
@@ -27,6 +28,10 @@ export default function Home() {
           </Link>
         </Button>
       </div>
+
+      <Suspense fallback={null}>
+        <LatestAnnouncements />
+      </Suspense>
 
       <ItemSection
         title="終了間近のオークション"
@@ -128,5 +133,54 @@ async function ItemList({ sort }: { sort: "ending" | "new" }) {
         <ItemCard key={row.id} item={toItemCardData(row)} />
       ))}
     </div>
+  );
+}
+
+// 運営からの最新のお知らせ(3件。microCMS)
+async function LatestAnnouncements() {
+  let items;
+  try {
+    items = (await getAnnouncements()).slice(0, 3);
+  } catch {
+    return null;
+  }
+
+  if (items.length === 0) return null;
+
+  return (
+    <section className="rounded-md bg-card shadow-sm">
+      <div className="flex items-center justify-between border-b px-4 py-3">
+        <h2 className="flex items-center gap-2 border-l-4 border-primary pl-3 text-lg font-bold">
+          <Megaphone className="size-5 text-primary" />
+          運営からのお知らせ
+        </h2>
+        <Link
+          href="/announcements"
+          className="text-sm text-sky-700 hover:underline"
+        >
+          一覧を見る &gt;
+        </Link>
+      </div>
+      <ul className="divide-y">
+        {items.map((item) => (
+          <li key={item.id}>
+            <Link
+              href={`/announcements/${item.id}`}
+              className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-muted/60"
+            >
+              {item.pinned && <Pin className="size-4 shrink-0 text-primary" />}
+              <span className="min-w-0 flex-1 truncate">{item.title}</span>
+              {item.publishedAt && (
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {new Date(item.publishedAt).toLocaleDateString("ja-JP", {
+                    timeZone: "Asia/Tokyo",
+                  })}
+                </span>
+              )}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

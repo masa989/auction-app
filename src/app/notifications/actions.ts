@@ -41,3 +41,9 @@ export async function markAllRead() {
 
   revalidatePath("/", "layout");
 }
+
+// 「運営からのお知らせ」の一覧を開いたことを記録する(未読の件数が減る)
+export async function markAnnouncementsSeen() {
+  const supabase = await createClient();
+  await supabase.rpc("mark_announcements_seen");
+}
